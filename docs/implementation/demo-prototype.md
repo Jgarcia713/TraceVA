@@ -75,8 +75,20 @@ An independent review of the prototype branch found 10 issues (5 important); all
 | The demo launcher ignored failed setup steps (PowerShell 5.1 does not stop on native exit codes) | Each step checks `$LASTEXITCODE` and aborts before starting servers |
 | The TypeScript build cache was committed | Untracked and gitignored |
 
+## Provenance graph TODO (feedback from the first demo dry run, 2026-11-23)
+Not required for the prototype, but the graph is the weakest panel:
+- **Spacing and layout:** nodes sit in a fixed column grid by type (`ProvenanceGraph.tsx`, 190 × 78 px), so runs with many operations crowd and edge labels overlap. Consider a layered DAG layout (e.g. dagre or elkjs), hiding edge labels except on hover or for the selected lineage, and collapsing the assumption and message columns.
+- **Node descriptions:** labels are often uninformative.
+  - Run: `run (running)` shows only the status, and in a timeline snapshot this is the status *as of that event*, which reads like an error. Show the question and final status instead, and mark snapshot status explicitly.
+  - Evidence: `evidence of op_…`. Show the tool and a short result, e.g. "mean hours = 42.43 (n = 21,790)".
+  - View: row count only. Show the filter definition, e.g. "age > 40, sex = Female (3,946 rows)".
+  - Operation: tool name and status only. Show the arguments in short form.
+  - Labels are built in two places (`backend/app/provenance/graph.py` and `frontend/src/components/ProvenanceGraph.tsx`); one of them should own descriptions.
+- **Inspectability:** only claim nodes respond to clicks. Clicking an operation, evidence, view, or assumption should open its details (arguments, error, raw result, filters, caveat source), reusing the inspector's evidence rendering.
+- **Orientation:** no legend for node types (only for edge origins) and no indication of which run is shown.
+
 ## Known limitations
-- A rough draft: desktop layout only (designed for a 1080p projector); the graph layout is a simple column layout by node type.
+- A rough draft: desktop layout only (designed for a 1080p projector); the graph layout is a simple column layout by node type (see the graph TODO above).
 - The Plotly chunk is still 1.1 MB, loaded on first chart.
 - No frontend tests yet; types are checked with `tsc` and the build passes.
 - Replay timing (0.6 s per step) is a display choice and says nothing about real model latency (median 162 s per question on the CPU laptop).

@@ -120,6 +120,7 @@ See `docs/implementation/demo-prototype.md`.
 2. **M5, evaluation:** known-answer Adult tasks with reference answers, synthetic pitfall datasets with predefined challenges, a curated external-benchmark subset, and the model comparison (qwen3.5:4b vs. 9b / RTX 4070 / hosted). `scripts/report_runs.py` is the start of the machine-readable output.
 
 **Open items to measure or decide:**
+- Provenance graph panel: layout spacing, uninformative node labels, and non-clickable non-claim nodes (see "Provenance graph TODO" in `docs/implementation/demo-prototype.md`).
 - Invented IDs are the dominant model failure (12 of 14 failed operations): monitor, then consider short run-scoped aliases (`docs/implementation/create-view.md`).
 - Claim-number checks against evidence; model-derived arithmetic such as differences; rounding-tolerant matching.
 - Per-claim caveat fill rate per model (qwen3.5:4b wrote none).
