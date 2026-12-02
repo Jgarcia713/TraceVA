@@ -58,4 +58,8 @@ M4 added branches, verdicts, and revisions, which made the graph denser still.
 ## Known limitations
 - Evidence cited from an ancestor run appears without that run's operations, so its lineage stops at the evidence node, which is labelled "earlier run".
 - With many nodes, the full overview is still small at the default panel width; the lineage fit and "Expand graph" are the intended reading modes.
-- `npm audit` reports two dev-server advisories (vite 5.4.11 / esbuild) affecting only `vite` dev mode. Fixing them needs a major Vite upgrade, which is not yet done.
+- **Resolved (2026-12-01): Vite upgraded to clear the dev-server advisories.** `npm audit` had reported 2 advisories, against vite 5.4.11 and esbuild. Several Vite advisories cover versions up to 6.4.3 (Windows `server.fs.deny` bypasses, `launch-editor` issues), so npm's suggested 5.4.21 would not have cleared them.
+  - **Chosen:** `vite` 7.3.8 and `@vitejs/plugin-react` 5.2.0, both pinned exactly; this keeps the existing esbuild/Rollup pipeline.
+  - **Rejected:** Vite 8, which moves to the Rolldown bundler; judged too large a change this close to the deadline (project owner's decision).
+  - **Requirement:** Node `^20.19.0 || >=22.12.0`; the dev laptop runs 20.19.2.
+  - **Verified:** `npm audit` reports 0 vulnerabilities; `tsc` and `vite build` pass, with bundle sizes unchanged (main JS 405 → 401 kB; Plotly still a lazy 1.1 MB chunk); the dev-server proxy works; a browser walkthrough (question, Plotly chart, challenge, expanded graph, evidence details chart) showed no console errors.

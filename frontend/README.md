@@ -2,6 +2,8 @@
 
 React + TypeScript (Vite), Plotly (basic bundle, lazy-loaded) for charts, React Flow for the provenance graph. A rough draft for the interim presentation, built on the existing backend API.
 
+Requires Node.js `^20.19.0` or `>=22.12.0` (Vite 7.3.8, pinned).
+
 ## Run
 
 ```powershell
