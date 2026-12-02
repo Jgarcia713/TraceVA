@@ -157,7 +157,10 @@ export interface RunComparison {
 export interface GraphNode {
   id: string;
   type: string;
+  /** What the node is, in context (e.g. "Challenged claim"); owned by the backend. */
   label: string;
+  /** Its specific content: question, arguments, result, or filter definition. */
+  subtitle: string;
   created_seq: number | null;
   data: Record<string, unknown>;
 }
@@ -266,4 +269,5 @@ export const api = {
   claimCharts: (claimId: string) =>
     request<{ claim_id: string; charts: ChartSpec[] }>(`/claims/${claimId}/charts`),
   evidence: (evidenceId: string) => request<EvidenceOut>(`/evidence/${evidenceId}`),
+  evidenceChart: (evidenceId: string) => request<ChartSpec>(`/evidence/${evidenceId}/chart`),
 };

@@ -20,7 +20,7 @@ FastAPI (app/main.py)  see "HTTP API" below; runs execute in background threads
    │     statistics.py     pure dataframe functions (no DB/files): profile, summarize
    │     registry.py       code-defined datasets + registration (source + root view)
    │     datasets.py       parser adult-v1, SHA-256 checks, path safety, frame cache
-   ├── app/provenance/     timeline.py (events), templates.py (method caveats),
+   ├── app/provenance/     timeline.py (events), templates.py (method caveats), describe.py (node labels),
    │                       graph.py (computed graph, claim assumptions), text_checks.py
    ├── app/schemas/        Pydantic contracts: tools.py (LLM-facing tool inputs), agent.py, api.py
    └── app/db/             models, UTC datetime type, engines (FK + transaction handling)
@@ -120,7 +120,7 @@ See `docs/implementation/demo-prototype.md`.
 2. **M5, evaluation:** known-answer Adult tasks with reference answers, synthetic pitfall datasets with predefined challenges, a curated external-benchmark subset, and the model comparison (qwen3.5:4b vs. 9b / RTX 4070 / hosted). `scripts/report_runs.py` is the start of the machine-readable output.
 
 **Open items to measure or decide:**
-- **Provenance graph panel rework (top frontend priority; confirmed by interim-presentation feedback, 2026-12-01):** layout spacing, uninformative node labels, non-clickable non-claim nodes, and no node-type legend make the graph hard to interpret and navigate. See "Provenance graph TODO" in `docs/implementation/demo-prototype.md`.
+- **Provenance graph panel rework: done (Phase 2, 2026-12-01).** See `docs/implementation/graph-rework.md`.
 - Invented IDs are the dominant model failure (12 of 14 failed operations): monitor, then consider short run-scoped aliases (`docs/implementation/create-view.md`).
 - Claim-number checks against evidence; model-derived arithmetic such as differences; rounding-tolerant matching.
 - Per-claim caveat fill rate per model (qwen3.5:4b wrote none).

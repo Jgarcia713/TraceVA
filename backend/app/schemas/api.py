@@ -227,7 +227,8 @@ class EvidenceOut(BaseModel):
 class GraphNodeOut(BaseModel):
     id: str
     type: str
-    label: str
+    label: str  # what the node is, in context (e.g. "Challenged claim")
+    subtitle: str  # its specific content (question, arguments, result, filter)
     created_seq: int | None
     data: dict[str, Any]
 

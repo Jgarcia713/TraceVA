@@ -47,6 +47,7 @@ from app.db.models import (
     RevisionVerdict,
     TimelineEvent,
 )
+from app.provenance.describe import describe
 
 BACKEND = "backend_verified"
 
@@ -58,6 +59,7 @@ class Node:
     label: str
     created_seq: int | None = None
     data: dict[str, Any] = field(default_factory=dict)
+    subtitle: str = ""
 
 
 @dataclass(frozen=True)
@@ -317,6 +319,12 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
             created[entity_id] = min(seq, created.get(entity_id, seq))
     for node in nodes.values():
         node.created_seq = created.get(node.id)
+
+    # Descriptions are owned by the backend (app/provenance/describe.py).
+    for node in nodes.values():
+        node.label, node.subtitle = describe(
+            session, node.type, node.id, node.data, snapshot=at_sequence is not None
+        )
 
     kept = {
         node_id: node

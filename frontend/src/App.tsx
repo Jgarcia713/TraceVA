@@ -35,6 +35,7 @@ export function App() {
   const [atSequence, setAtSequence] = useState<number | null>(null);
   const [charts, setCharts] = useState<ChartSpec[] | null>(null);
   const [comparison, setComparison] = useState<RunComparison | null>(null);
+  const [graphExpanded, setGraphExpanded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Single polite live region for meaningful completions (not "loading" states).
   const [announcement, setAnnouncement] = useState("");
@@ -281,7 +282,7 @@ export function App() {
       <div className="visually-hidden" aria-live="polite">
         {announcement}
       </div>
-      <main className="layout">
+      <main className={`layout${graphExpanded ? " graph-expanded" : ""}`}>
         <ChatPanel
           messages={messages}
           runs={runs}
@@ -322,12 +323,19 @@ export function App() {
           sequenceRange={sequenceRange}
           atSequence={atSequence}
           onSequence={setAtSequence}
+          onOpenRun={(id) => selectRun(id)}
+          expanded={graphExpanded}
+          onToggleExpanded={() => setGraphExpanded((v) => !v)}
+          onShowInInspector={(id) => {
+            setGraphExpanded(false);
+            if (selectedRunId) selectClaim(selectedRunId, id);
+          }}
           onSelectNode={(id, type) => {
             if (type === "claim" && selectedRunId) {
               const owner = graph?.nodes.find((n) => n.id === id)?.data.run_id;
               if (typeof owner === "string" && owner !== selectedRunId) selectRun(owner, id);
               else selectClaim(selectedRunId, id);
-            } else if (type === "run" && id !== selectedRunId) selectRun(id);
+            }
           }}
         />
       </main>

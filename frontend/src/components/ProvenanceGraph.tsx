@@ -1,65 +1,127 @@
-import { useMemo } from "react";
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import { useEffect, useId, useMemo, useState } from "react";
+import dagre from "@dagrejs/dagre";
+import {
+  Background,
+  Controls,
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type NodeProps,
+  type ReactFlowInstance,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { GraphEdge, GraphOut } from "../api";
+import { api, type ChartSpec, type GraphEdge, type GraphNode, type GraphOut } from "../api";
+import { describeFilters, shortId } from "../format";
+import { ChartView } from "./ChartView";
 
-// Left-to-right lineage: data -> computation -> evidence -> claims -> answer.
-const COLUMN: Record<string, number> = {
-  source: 0,
-  view: 1,
-  user_message: 2,
-  run: 2,
-  operation: 3,
-  evidence: 4,
-  claim: 5,
-  assumption: 6,
-  assistant_message: 6,
-};
-const COLOR: Record<string, string> = {
-  source: "#5b6574",
-  view: "#2f9e72",
-  user_message: "#3b6fd8",
-  run: "#3b6fd8",
-  operation: "#7a5fc9",
-  evidence: "#e08a2c",
-  claim: "#b5487f",
-  assumption: "#8a8f98",
-  assistant_message: "#3b6fd8",
-};
+// Node colours carry meaning and are explained in the legend (feedback: colours without a
+// legend meant nothing). Descriptions (label/subtitle) come from the backend.
+const NODE_KINDS: { type: string; name: string; color: string }[] = [
+  { type: "source", name: "Dataset", color: "#5b6574" },
+  { type: "view", name: "View (row selection)", color: "#2f9e72" },
+  { type: "operation", name: "Tool call", color: "#7a5fc9" },
+  { type: "evidence", name: "Evidence (computed result)", color: "#e08a2c" },
+  { type: "claim", name: "Claim", color: "#b5487f" },
+  { type: "assumption", name: "Caveat", color: "#8a8f98" },
+  { type: "verdict", name: "Verdict (agent-stated)", color: "#6b3fa0" },
+  { type: "run", name: "Run", color: "#3b6fd8" },
+  { type: "user_message", name: "Question / challenge", color: "#3b6fd8" },
+  { type: "assistant_message", name: "Answer", color: "#3b6fd8" },
+];
+const COLOR = Object.fromEntries(NODE_KINDS.map((k) => [k.type, k.color]));
 const EDGE_STYLE: Record<string, { stroke: string; strokeDasharray?: string }> = {
   backend_verified: { stroke: "#5b6574" },
   agent_proposed: { stroke: "#b5487f", strokeDasharray: "6 4" },
   agent_stated: { stroke: "#8a8f98", strokeDasharray: "2 4" },
   method_template: { stroke: "#2f9e72", strokeDasharray: "2 4" },
 };
+const EDGE_NAMES: Record<string, string> = {
+  TRIGGERED: "triggered",
+  ANSWERS: "answers",
+  CONSUMES: "reads",
+  PRODUCES: "produced",
+  DERIVED_FROM: "derived from",
+  SUPPORTS: "cited by",
+  QUALIFIES: "qualifies",
+  BRANCHES_FROM: "branches from",
+  CHALLENGES: "challenges",
+  VERDICT_ON: "verdict on",
+  REVISES: "revises",
+};
+const NODE_W = 180;
+const NODE_H = 66;
 
-/** Upstream lineage of a claim: cited evidence, producing operations, consumed views and
- *  their ancestry, plus assumptions that qualify any of those nodes. */
-export function claimLineage(graph: GraphOut, claimId: string): Set<string> {
-  const keep = new Set<string>([claimId]);
-  const incoming = (target: string, types: string[]) =>
-    graph.edges.filter((e) => e.target === target && types.includes(e.type));
-  const outgoing = (source: string, types: string[]) =>
-    graph.edges.filter((e) => e.source === source && types.includes(e.type));
-  const queue = [claimId];
+/** Upstream lineage of a node: what it was computed or cited from (cited evidence,
+ *  producing operations, consumed views and their ancestry), plus qualifying caveats. */
+export function lineage(graph: GraphOut, start: string): Set<string> {
+  const keep = new Set<string>([start]);
+  const queue = [start];
   while (queue.length) {
     const id = queue.pop()!;
-    const next: GraphEdge[] = [
-      ...incoming(id, ["SUPPORTS", "PRODUCES"]).map((e) => ({ ...e, target: e.source })),
-      ...outgoing(id, ["CONSUMES", "DERIVED_FROM"]),
+    const next: string[] = [
+      ...graph.edges
+        .filter((e) => e.target === id && (e.type === "SUPPORTS" || e.type === "PRODUCES"))
+        .map((e) => e.source),
+      ...graph.edges
+        .filter((e) => e.source === id && (e.type === "CONSUMES" || e.type === "DERIVED_FROM"))
+        .map((e) => e.target),
     ];
-    for (const e of next) {
-      if (!keep.has(e.target)) {
-        keep.add(e.target);
-        queue.push(e.target);
+    for (const n of next) {
+      if (!keep.has(n)) {
+        keep.add(n);
+        queue.push(n);
       }
     }
   }
-  for (const e of graph.edges) {
-    if (e.type === "QUALIFIES" && keep.has(e.target)) keep.add(e.source);
-  }
+  for (const e of graph.edges) if (e.type === "QUALIFIES" && keep.has(e.target)) keep.add(e.source);
   return keep;
 }
+
+function layout(nodes: GraphNode[], edges: GraphEdge[]): Map<string, { x: number; y: number }> {
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: "LR", nodesep: 12, ranksep: 44, marginx: 8, marginy: 8 });
+  g.setDefaultEdgeLabel(() => ({}));
+  for (const n of nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H });
+  // Layout follows data flow (left to right); edges pointing "backwards" by convention
+  // (citations, caveats, branches) are reversed for ranking only.
+  const backwards = new Set(["CONSUMES", "DERIVED_FROM", "ANSWERS", "BRANCHES_FROM", "REVISES"]);
+  for (const e of edges) {
+    if (backwards.has(e.type)) g.setEdge(e.target, e.source);
+    else g.setEdge(e.source, e.target);
+  }
+  dagre.layout(g);
+  const out = new Map<string, { x: number; y: number }>();
+  for (const n of nodes) {
+    const p = g.node(n.id);
+    out.set(n.id, { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 });
+  }
+  return out;
+}
+
+type ProvData = { node: GraphNode; selected: boolean; dim: boolean };
+
+function ProvNode({ data }: NodeProps<Node<ProvData>>) {
+  const { node, selected, dim } = data;
+  const color = COLOR[node.type] ?? "#999";
+  return (
+    <div
+      className={`prov-node${selected ? " selected" : ""}${dim ? " dim" : ""}`}
+      style={{ borderColor: color }}
+      title={`${node.label}: ${node.subtitle}`}
+    >
+      <Handle type="target" position={Position.Left} className="prov-handle" />
+      <span className="prov-kind" style={{ background: color }}>
+        {node.label}
+      </span>
+      <span className="prov-subtitle">{node.subtitle}</span>
+      <Handle type="source" position={Position.Right} className="prov-handle" />
+    </div>
+  );
+}
+const NODE_TYPES = { prov: ProvNode };
 
 interface Props {
   graph: GraphOut | null;
@@ -68,69 +130,165 @@ interface Props {
   atSequence: number | null;
   onSequence: (seq: number | null) => void;
   onSelectNode: (nodeId: string, type: string) => void;
+  onOpenRun: (runId: string) => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  onShowInInspector: (claimId: string) => void;
 }
 
-export function ProvenanceGraph({ graph, selectedClaimId, sequenceRange, atSequence, onSequence, onSelectNode }: Props) {
+export function ProvenanceGraph({
+  graph,
+  selectedClaimId,
+  sequenceRange,
+  atSequence,
+  onSequence,
+  onSelectNode,
+  onOpenRun,
+  expanded,
+  onToggleExpanded,
+  onShowInInspector,
+}: Props) {
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  // Messages are off by default: the chat shows them, and they add a stacked layer.
+  const [show, setShow] = useState({ assumption: true, message: false });
+  const [flow, setFlow] = useState<ReactFlowInstance<Node<ProvData>, Edge> | null>(null);
+  const ids = { caveats: useId(), messages: useId() };
+
+  // A newly selected claim (from chat or inspector) becomes the focus.
+  useEffect(() => setFocusId(selectedClaimId), [selectedClaimId]);
+  // Focus on a node that no longer exists (other run, earlier snapshot) is dropped.
+  useEffect(() => {
+    if (focusId && graph && !graph.nodes.some((n) => n.id === focusId)) setFocusId(null);
+  }, [graph, focusId]);
+
+  const visible = useMemo(() => {
+    if (!graph) return null;
+    const hidden = (n: GraphNode) =>
+      (!show.assumption && n.type === "assumption") || (!show.message && n.type.endsWith("_message"));
+    const nodes = graph.nodes.filter((n) => !hidden(n));
+    const keep = new Set(nodes.map((n) => n.id));
+    return { nodes, edges: graph.edges.filter((e) => keep.has(e.source) && keep.has(e.target)) };
+  }, [graph, show]);
+
   const { nodes, edges } = useMemo(() => {
-    if (!graph) return { nodes: [] as Node[], edges: [] as Edge[] };
-    const lineage = selectedClaimId && graph.nodes.some((n) => n.id === selectedClaimId)
-      ? claimLineage(graph, selectedClaimId)
-      : null;
-    const rows: Record<number, number> = {};
-    const nodes: Node[] = graph.nodes.map((n) => {
-      const col = COLUMN[n.type] ?? 7;
-      const row = (rows[col] = (rows[col] ?? -1) + 1);
-      const dim = lineage !== null && !lineage.has(n.id);
+    if (!graph || !visible) return { nodes: [] as Node<ProvData>[], edges: [] as Edge[] };
+    const focus = focusId && graph.nodes.some((n) => n.id === focusId) ? lineage(graph, focusId) : null;
+    const positions = layout(visible.nodes, visible.edges);
+    const nodes: Node<ProvData>[] = visible.nodes.map((n) => ({
+      id: n.id,
+      type: "prov",
+      position: positions.get(n.id)!,
+      data: { node: n, selected: n.id === focusId, dim: focus !== null && !focus.has(n.id) },
+      ariaLabel: `${n.label}: ${n.subtitle}`,
+    }));
+    const edges: Edge[] = visible.edges.map((e) => {
+      const id = `${e.source}-${e.type}-${e.target}`;
+      const highlighted = focus !== null && focus.has(e.source) && focus.has(e.target);
+      const labelled = highlighted || hoverEdge === id;
       return {
-        id: n.id,
-        position: { x: col * 190, y: row * 78 },
-        data: { label: `${n.type.replace("_", " ")}\n${n.label}` },
-        style: {
-          width: 170,
-          fontSize: 11,
-          whiteSpace: "pre-line",
-          border: `2px solid ${COLOR[n.type] ?? "#999"}`,
-          borderRadius: 8,
-          background: n.id === selectedClaimId ? "#fbe9f2" : "#fff",
-          opacity: dim ? 0.25 : 1,
-          padding: 6,
-        },
-      };
-    });
-    const edges: Edge[] = graph.edges.map((e) => {
-      const highlighted = lineage !== null && lineage.has(e.source) && lineage.has(e.target);
-      return {
-        id: `${e.source}-${e.type}-${e.target}`,
+        id,
         source: e.source,
         target: e.target,
-        label: e.type,
-        labelStyle: { fontSize: 9, fill: "#5b6574" },
-        style: { ...(EDGE_STYLE[e.origin] ?? {}), strokeWidth: highlighted ? 2.2 : 1, opacity: lineage && !highlighted ? 0.2 : 1 },
+        label: labelled ? EDGE_NAMES[e.type] ?? e.type : undefined,
+        labelStyle: { fontSize: 10, fill: "#1f2733" },
+        labelBgStyle: { fill: "#ffffff", fillOpacity: 0.9 },
+        style: {
+          ...(EDGE_STYLE[e.origin] ?? {}),
+          strokeWidth: highlighted ? 2.4 : 1.1,
+          opacity: focus && !highlighted ? 0.15 : 1,
+        },
         markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
       };
     });
     return { nodes, edges };
-  }, [graph, selectedClaimId]);
+  }, [graph, visible, focusId, hoverEdge]);
+
+  // Frame the focused node's lineage (usually a readable horizontal chain) rather than the
+  // whole graph; the Controls' fit button still shows everything.
+  const focusIds = useMemo(() => {
+    if (!graph || !focusId || !graph.nodes.some((n) => n.id === focusId)) return null;
+    const ids = [...lineage(graph, focusId)].filter((id) => nodes.some((n) => n.id === id));
+    return ids.length ? ids : null;
+  }, [graph, focusId, nodes]);
+  const fitOptions = useMemo(
+    () => ({ nodes: focusIds?.map((id) => ({ id })), padding: 0.12, maxZoom: 1.1 }),
+    [focusIds],
+  );
+  // Later focus changes (nodes already measured): animate to the new lineage.
+  useEffect(() => {
+    if (!flow || !focusIds) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => void flow.fitView({ ...fitOptions, duration: reduce ? 0 : 300 }), 60);
+    return () => window.clearTimeout(timer);
+  }, [flow, focusIds, fitOptions]);
+
+  const runNode = graph?.nodes.find((n) => n.id === graph.run_id);
+  const focusNode = graph?.nodes.find((n) => n.id === focusId) ?? null;
+  const kindsPresent = NODE_KINDS.filter((k) => graph?.nodes.some((n) => n.type === k.type));
 
   return (
     <section className="panel graph">
-      <header className="panel-header">
+      <header className="panel-header graph-header">
         <h2>Provenance graph</h2>
-        <span className="hint">computed from records · click a claim</span>
+        <button type="button" className="link" aria-pressed={expanded} onClick={onToggleExpanded}>
+          {expanded ? "Collapse graph" : "Expand graph"}
+        </button>
+        {!runNode && graph && atSequence !== null && (
+          <p className="graph-run">
+            <strong>As of event {atSequence}:</strong> this run had not started yet; showing what existed then.
+          </p>
+        )}
+        {runNode && (
+          <p className="graph-run">
+            <strong>{runNode.label}:</strong> {runNode.subtitle}
+            {atSequence !== null && <span className="badge badge-untested">as of event {atSequence}</span>}
+          </p>
+        )}
       </header>
+      <div className="graph-toolbar">
+        <span className="hint">Click any node to inspect it and highlight what it came from.</span>
+        <span className="graph-toggles">
+          <input
+            id={ids.caveats}
+            type="checkbox"
+            checked={show.assumption}
+            onChange={(e) => setShow((s) => ({ ...s, assumption: e.target.checked }))}
+          />
+          <label htmlFor={ids.caveats}>Show caveats</label>
+          <input
+            id={ids.messages}
+            type="checkbox"
+            checked={show.message}
+            onChange={(e) => setShow((s) => ({ ...s, message: e.target.checked }))}
+          />
+          <label htmlFor={ids.messages}>Show messages</label>
+        </span>
+      </div>
+      <div className="graph-body">
       <div className="graph-canvas">
         {graph ? (
           <ReactFlow
-            // Remount when the graph grows or the run changes, so fitView frames all nodes.
-            key={`${graph.run_id}:${graph.nodes.length}`}
+            // Remount when the visible graph changes, so fitView frames all nodes.
+            // Remount when the graph or the panel size changes, so the initial fit is right.
+            key={`${graph.run_id}:${nodes.length}:${show.assumption}:${show.message}:${expanded}`}
             nodes={nodes}
             edges={edges}
+            nodeTypes={NODE_TYPES}
             fitView
+            fitViewOptions={fitOptions}
+            minZoom={0.2}
             nodesDraggable
+            nodesConnectable={false}
             onNodeClick={(_, node) => {
               const type = graph.nodes.find((n) => n.id === node.id)?.type ?? "";
+              setFocusId(node.id);
               onSelectNode(node.id, type);
             }}
+            onPaneClick={() => setFocusId(null)}
+            onEdgeMouseEnter={(_, edge) => setHoverEdge(edge.id)}
+            onEdgeMouseLeave={() => setHoverEdge(null)}
+            onInit={setFlow}
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={18} size={1} />
@@ -140,10 +298,24 @@ export function ProvenanceGraph({ graph, selectedClaimId, sequenceRange, atSeque
           <p className="empty">The graph appears when a run starts.</p>
         )}
       </div>
-      <div className="legend">
-        <span><i className="edge-solid" /> backend-verified</span>
-        <span><i className="edge-dashed" /> agent-proposed citation</span>
-        <span><i className="edge-dotted" /> assumption (stated / method)</span>
+      {focusNode && (focusNode.type !== "claim" || expanded) && (
+        <NodeDetails
+          node={focusNode}
+          onClose={() => setFocusId(null)}
+          onOpenRun={onOpenRun}
+          onShowInInspector={onShowInInspector}
+        />
+      )}
+      </div>
+      <div className="legend" aria-label="Legend">
+        {kindsPresent.map((k) => (
+          <span key={k.type}>
+            <b className="swatch" style={{ background: k.color }} /> {k.name}
+          </span>
+        ))}
+        <span><i className="edge-solid" /> recorded by the backend</span>
+        <span><i className="edge-dashed" /> proposed by the agent (citation, verdict, revision)</span>
+        <span><i className="edge-dotted" /> caveat (stated or method)</span>
       </div>
       {sequenceRange && (
         <div className="time-slider">
@@ -164,6 +336,122 @@ export function ProvenanceGraph({ graph, selectedClaimId, sequenceRange, atSeque
           />
           <span className="hint">graph as it existed at that moment (time order is not dependency)</span>
         </div>
+      )}
+    </section>
+  );
+}
+
+/** Details of a node. Claims normally open in the inspector; while the graph is expanded
+ *  (inspector hidden) they are shown here with a way back. */
+function NodeDetails({
+  node,
+  onClose,
+  onOpenRun,
+  onShowInInspector,
+}: {
+  node: GraphNode;
+  onClose: () => void;
+  onOpenRun: (id: string) => void;
+  onShowInInspector: (id: string) => void;
+}) {
+  const headingId = useId();
+  const [chart, setChart] = useState<ChartSpec | null>(null);
+  const [raw, setRaw] = useState<unknown>(null);
+  useEffect(() => {
+    setChart(null);
+    setRaw(null);
+    if (node.type !== "evidence") return;
+    let cancelled = false;
+    api.evidenceChart(node.id).then((c) => !cancelled && setChart(c)).catch(() => undefined);
+    api.evidence(node.id).then((e) => !cancelled && setRaw(e.result)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [node.id, node.type]);
+
+  const d = node.data;
+  const json = (v: unknown) => JSON.stringify(v, null, 2);
+  return (
+    <section className="node-details" aria-labelledby={headingId}>
+      <div className="node-details-head">
+        <h3 id={headingId}>{node.label}</h3>
+        <button type="button" className="link" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p className="node-details-subtitle">{node.subtitle}</p>
+      <dl className="node-details-list">
+        <dt>ID</dt>
+        <dd>
+          <code>{shortId(node.id)}</code>
+        </dd>
+        {node.type === "operation" && (
+          <>
+            <dt>Status</dt>
+            <dd>{String(d.status)}</dd>
+            {d.error ? (
+              <>
+                <dt>Error</dt>
+                <dd>{json(d.error)}</dd>
+              </>
+            ) : null}
+            <dt>Arguments</dt>
+            <dd>
+              <pre className="raw">{json(d.args)}</pre>
+            </dd>
+          </>
+        )}
+        {node.type === "view" && (
+          <>
+            <dt>Filters</dt>
+            <dd>{describeFilters(d.filters)}</dd>
+            <dt>Rows</dt>
+            <dd>{String(d.row_count)}</dd>
+          </>
+        )}
+        {node.type === "assumption" && (
+          <>
+            <dt>Source</dt>
+            <dd>{d.source === "method_template" ? "backend method template" : "stated by the agent"}</dd>
+            <dt>Status</dt>
+            <dd>{String(d.status).replace("_", " ")}</dd>
+          </>
+        )}
+        {node.type === "verdict" && (
+          <>
+            <dt>Origin</dt>
+            <dd>proposed by the agent; not verified</dd>
+          </>
+        )}
+        {node.type === "run" && (
+          <>
+            <dt>Status</dt>
+            <dd>{String(d.status)}</dd>
+          </>
+        )}
+        {node.created_seq !== null && (
+          <>
+            <dt>Created at</dt>
+            <dd>event {node.created_seq}</dd>
+          </>
+        )}
+      </dl>
+      {node.type === "claim" && !d.role && (
+        <button type="button" className="link" onClick={() => onShowInInspector(node.id)}>
+          Show in the inspector (charts, evidence, challenge)
+        </button>
+      )}
+      {node.type === "run" && Boolean(d.role) && (
+        <button type="button" className="link" onClick={() => onOpenRun(node.id)}>
+          Open this run
+        </button>
+      )}
+      {chart && <ChartView spec={chart} />}
+      {raw !== null && (
+        <details className="chart-data">
+          <summary>Raw result</summary>
+          <pre className="raw">{json(raw)}</pre>
+        </details>
       )}
     </section>
   );
