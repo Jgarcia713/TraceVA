@@ -6,7 +6,9 @@ file is parsed must bump the parser version so that derived results remain attri
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import re
 from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
@@ -121,6 +123,66 @@ def parse_adult(path: Path) -> pd.DataFrame:
     if unexpected:
         raise DatasetIntegrityError(f"unexpected income labels: {sorted(unexpected)}")
     return frame
+
+
+# ---------------------------------------------------------------------------
+# Generic CSV, parser "csv-v1" (evaluation datasets)
+# ---------------------------------------------------------------------------
+
+CSV_PARSER_VERSION = "csv-v1"
+_CSV_COLUMN = re.compile(r"[a-z][a-z0-9_]{0,62}")
+_CSV_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+
+
+def parse_csv_v1(path: Path) -> pd.DataFrame:
+    """Parse a plain CSV with a header row.
+
+    - UTF-8, comma-separated, one header row of snake_case names (unique)
+    - an empty field means missing; no other token does ("NA", "null" stay text)
+    - a column is numeric if every non-missing value is a plain decimal number: Int64 if all
+      are whole numbers written without a decimal point, otherwise Float64
+    - every other column is categorical
+    - a row with the wrong number of fields is an error, never padded
+    """
+    # pandas pads short rows with missing values and turns a surplus leading field into
+    # an index, both silently, so field counts are checked independently first.
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = [row for row in csv.reader(handle) if row]
+    if rows:
+        width = len(rows[0])
+        uneven = [i + 1 for i, row in enumerate(rows) if len(row) != width][:5]
+        if uneven:
+            raise DatasetIntegrityError(f"{path.name}: wrong field count on lines {uneven}")
+    try:
+        raw = pd.read_csv(
+            path,
+            dtype=str,
+            index_col=False,
+            keep_default_na=False,
+            na_values=[""],
+            skip_blank_lines=True,
+            on_bad_lines="error",
+            encoding="utf-8",
+        )
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, ValueError) as exc:
+        raise DatasetIntegrityError(f"malformed csv {path.name}: {exc}") from exc
+    names = [str(c) for c in raw.columns]
+    bad = [n for n in names if not _CSV_COLUMN.fullmatch(n)]
+    if bad:  # also catches pandas' "x.1" renaming of duplicate headers
+        raise DatasetIntegrityError(f"column names must be unique snake_case: {bad}")
+    if raw.empty:
+        raise DatasetIntegrityError(f"{path.name} has a header but no rows")
+    columns: dict[str, pd.Series] = {}
+    for name in names:
+        text = raw[name]
+        present = text.dropna()
+        # A literal pattern, not to_numeric: "nan", "inf", "1_000" stay text.
+        if len(present) and present.str.fullmatch(_CSV_NUMBER).all():
+            whole = present.str.fullmatch(r"[+-]?\d+").all()
+            columns[name] = pd.to_numeric(text).astype("Int64" if whole else "Float64")
+        else:
+            columns[name] = text.astype("category")
+    return pd.DataFrame(columns)
 
 
 # ---------------------------------------------------------------------------

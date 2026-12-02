@@ -18,6 +18,9 @@ __pycache__/
 datasets/**
 !datasets/
 !datasets/README.md
+# Synthetic evaluation sets are ours and hash-pinned: committed (see datasets/README.md)
+!datasets/synthetic/
+!datasets/synthetic/*.csv
 
 # Editors / OS
 .vscode/

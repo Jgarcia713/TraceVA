@@ -20,4 +20,7 @@ def test_secret_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_registration_script_excludes_test_fixtures() -> None:
-    assert registrable_datasets() == ["adult"]
+    names = registrable_datasets()
+    assert "adult_sample" not in names
+    # Adult plus the synthetic evaluation sets (registered one per eval database).
+    assert names == sorted(["adult", "admissions", "coffee", "salaries", "survey", "wait_times"])

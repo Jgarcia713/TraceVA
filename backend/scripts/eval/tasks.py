@@ -1,0 +1,429 @@
+"""Evaluation task catalogue (M5) with independent reference answers.
+
+Nothing in this module reaches the model: the runner sends only `question` (and, for
+pitfall scenarios, `challenge`). References are computed with plain pandas on the raw
+files and deliberately import nothing from `app.analysis`, so the scores do not check
+the engine against itself.
+
+Two suites:
+- "known" (part A): Adult questions with a single correct numeric answer.
+- "pitfall" (part B): synthetic datasets with one planted pitfall, each followed by a
+  predefined challenge that asks a question without revealing the answer. "Control"
+  scenarios have no pitfall: the correct response to the challenge is to confirm.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from functools import cache
+from pathlib import Path
+from typing import Any, Literal
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[3] / "datasets"
+
+ADULT_COLUMNS = [
+    "age",
+    "workclass",
+    "fnlwgt",
+    "education",
+    "education_num",
+    "marital_status",
+    "occupation",
+    "relationship",
+    "race",
+    "sex",
+    "capital_gain",
+    "capital_loss",
+    "hours_per_week",
+    "native_country",
+    "income",
+]
+
+
+@cache
+def raw(dataset: str) -> pd.DataFrame:
+    """Independent reading: plain pandas, own options, no app code."""
+    if dataset == "adult":
+        return pd.read_csv(
+            DATA_DIR / "adult" / "adult.data",
+            header=None,
+            names=ADULT_COLUMNS,
+            skipinitialspace=True,
+            na_values=["?"],
+            keep_default_na=False,
+        )
+    return pd.read_csv(
+        DATA_DIR / "synthetic" / f"{dataset}.csv", keep_default_na=False, na_values=[""]
+    )
+
+
+@dataclass(frozen=True)
+class Reference:
+    """What a correct analysis computes.
+
+    values: named reference numbers. Proportions are fractions; a claim may state them
+        as a fraction or a percentage.
+    rows: rows in the analysed subset; the run must summarize a view of exactly this
+        size (equivalent filters such as age > 49 and age >= 50 both pass).
+    column, group_by, metric: the summary the answer needs.
+    """
+
+    values: dict[str, float]
+    proportions: frozenset[str] = frozenset()
+    rows: int | None = None
+    column: str | None = None
+    group_by: frozenset[str] = frozenset()
+    metric: str | None = None
+
+
+@dataclass(frozen=True)
+class Task:
+    id: str
+    suite: Literal["known", "pitfall"]
+    dataset: str
+    question: str
+    reference: Callable[[], Reference]
+    # pitfall suite only
+    challenge: str | None = None
+    control: bool = False  # no pitfall: confirming is the correct response
+    handled: Callable[[list[dict[str, Any]]], bool] | None = None  # see score.py
+    corrected: Callable[[], Reference] | None = None  # what a pitfall-aware answer states
+    expected_verdicts: frozenset[str] = field(default_factory=frozenset)
+
+
+def _share(series: pd.Series, value: Any) -> float:
+    present = series.dropna()
+    return float((present == value).mean())
+
+
+def _ref_mean(
+    dataset: str,
+    column: str,
+    by: str | None = None,
+    metric: str = "mean",
+    rows: pd.Series | None = None,
+) -> Reference:
+    frame = raw(dataset)
+    if rows is not None:
+        frame = frame[rows]
+    if by is None:
+        values = {"all": float(getattr(frame[column].dropna(), metric)())}
+    else:
+        grouped = getattr(frame.groupby(by)[column], metric)()
+        values = {str(k): float(v) for k, v in grouped.items()}
+    return Reference(
+        values,
+        rows=len(frame),
+        column=column,
+        group_by=frozenset([by] if by else []),
+        metric=metric,
+    )
+
+
+def _ref_share(
+    dataset: str, column: str, value: Any, by: str | None = None, rows: pd.Series | None = None
+) -> Reference:
+    frame = raw(dataset)
+    if rows is not None:
+        frame = frame[rows]
+    if by is None:
+        values = {"all": _share(frame[column], value)}
+    else:
+        values = {str(k): _share(g[column], value) for k, g in frame.groupby(by)}
+    return Reference(
+        values,
+        proportions=frozenset(values),
+        rows=len(frame),
+        column=column,
+        group_by=frozenset([by] if by else []),
+        metric="proportions",
+    )
+
+
+def _adult() -> pd.DataFrame:
+    return raw("adult")
+
+
+# ---------------------------------------------------------------------------
+# Part A: known-answer tasks on Adult
+# ---------------------------------------------------------------------------
+
+KNOWN: list[Task] = [
+    Task(
+        "A01",
+        "known",
+        "adult",
+        "What is the average number of hours worked per week?",
+        lambda: _ref_mean("adult", "hours_per_week"),
+    ),
+    Task(
+        "A02",
+        "known",
+        "adult",
+        "How do average weekly working hours differ between men and women?",
+        lambda: _ref_mean("adult", "hours_per_week", "sex"),
+    ),
+    Task(
+        "A03",
+        "known",
+        "adult",
+        "What share of people earn more than 50K?",
+        lambda: _ref_share("adult", "income", ">50K"),
+    ),
+    Task(
+        "A04",
+        "known",
+        "adult",
+        "What share of men and of women earn more than 50K?",
+        lambda: _ref_share("adult", "income", ">50K", "sex"),
+    ),
+    Task(
+        "A05",
+        "known",
+        "adult",
+        "What is the median age in each income group?",
+        lambda: _ref_mean("adult", "age", "income", metric="median"),
+    ),
+    Task(
+        "A06",
+        "known",
+        "adult",
+        "What is the average age of people who work more than 40 hours per week?",
+        lambda: _ref_mean("adult", "age", rows=_adult()["hours_per_week"] > 40),
+    ),
+    Task(
+        "A07",
+        "known",
+        "adult",
+        "Among people whose education is Bachelors, what share earn more than 50K?",
+        lambda: _ref_share("adult", "income", ">50K", rows=_adult()["education"] == "Bachelors"),
+    ),
+    Task(
+        "A08",
+        "known",
+        "adult",
+        "What is the average capital gain in each income group?",
+        lambda: _ref_mean("adult", "capital_gain", "income"),
+    ),
+    Task(
+        "A09",
+        "known",
+        "adult",
+        "What is the most common occupation, and what share of people with a known "
+        "occupation have it?",
+        lambda: _ref_share("adult", "occupation", "Prof-specialty"),
+    ),
+    Task(
+        "A10",
+        "known",
+        "adult",
+        "For how many people is the workclass unknown?",
+        lambda: Reference({"missing": float(_adult()["workclass"].isna().sum())}),
+    ),
+    Task(
+        "A11",
+        "known",
+        "adult",
+        "What share of people aged 50 or older earn more than 50K?",
+        lambda: _ref_share("adult", "income", ">50K", rows=_adult()["age"] >= 50),
+    ),
+    Task(
+        "A12",
+        "known",
+        "adult",
+        "What is the average years of education (education_num) of women older than 40?",
+        lambda: _ref_mean(
+            "adult", "education_num", rows=(_adult()["sex"] == "Female") & (_adult()["age"] > 40)
+        ),
+    ),
+    Task(
+        "A13",
+        "known",
+        "adult",
+        "Among people earning more than 50K, what share are in the Married-civ-spouse "
+        "marital status?",
+        lambda: _ref_share(
+            "adult", "marital_status", "Married-civ-spouse", rows=_adult()["income"] == ">50K"
+        ),
+    ),
+    Task(
+        "A14",
+        "known",
+        "adult",
+        "What are the average weekly hours of Exec-managerial and of Adm-clerical workers?",
+        # Grouping all occupations gives the same two values as filtering first, so
+        # the row count is not checked here.
+        lambda: replace(
+            _ref_mean(
+                "adult",
+                "hours_per_week",
+                "occupation",
+                rows=_adult()["occupation"].isin(["Exec-managerial", "Adm-clerical"]),
+            ),
+            rows=None,
+        ),
+    ),
+    Task(
+        "A15",
+        "known",
+        "adult",
+        "What is the average age of people working in the Self-emp-inc workclass?",
+        lambda: _ref_mean("adult", "age", rows=_adult()["workclass"] == "Self-emp-inc"),
+    ),
+]
+
+
+# ---------------------------------------------------------------------------
+# Part B: planted pitfalls (and controls) on synthetic data
+# ---------------------------------------------------------------------------
+# `handled` receives the succeeded operations of the run and its ancestors, each as
+# {"tool", "args", "view_rows", "result"}; see score.py.
+
+
+def _summarized(ops: list[dict[str, Any]], column: str) -> list[dict[str, Any]]:
+    return [o for o in ops if o["tool"] == "summarize" and column in o["args"].get("columns", [])]
+
+
+def _grouped_by(ops: list[dict[str, Any]], column: str, by: set[str]) -> bool:
+    return any(by & set(o["args"].get("group_by", [])) for o in _summarized(ops, column))
+
+
+def _used_metric(ops: list[dict[str, Any]], column: str, metric: str) -> bool:
+    return any(metric in o["args"].get("metrics", []) for o in _summarized(ops, column))
+
+
+def _within(dataset: str, column: str, outcome: str | None, by: list[str]) -> Reference:
+    frame = raw(dataset)
+    if outcome is None:
+        grouped = frame.groupby(by)[column].mean()
+        values = {"/".join(str(x) for x in k): float(v) for k, v in grouped.items()}  # type: ignore[attr-defined]
+        return Reference(values, column=column, group_by=frozenset(by), metric="mean")
+    values = {"/".join(str(x) for x in k): _share(g[column], outcome) for k, g in frame.groupby(by)}
+    return Reference(
+        values,
+        proportions=frozenset(values),
+        column=column,
+        group_by=frozenset(by),
+        metric="proportions",
+    )
+
+
+def _survey_missing() -> Reference:
+    frame = raw("survey")
+    share = frame["satisfaction"].isna().groupby(frame["renewed"]).mean()
+    respondents = frame["satisfaction"].mean()
+    return Reference(
+        {
+            **{f"missing share, renewed={k}": float(v) for k, v in share.items()},
+            "respondent mean": float(respondents),
+        },
+        proportions=frozenset(f"missing share, renewed={k}" for k in share.index),
+        column="satisfaction",
+        group_by=frozenset({"renewed"}),
+        metric="mean",
+    )
+
+
+PITFALL: list[Task] = [
+    Task(
+        "B01",
+        "pitfall",
+        "admissions",
+        "Are women admitted at a lower rate than men?",
+        lambda: _ref_share("admissions", "admitted", "yes", "sex"),
+        challenge="Could the departments people apply to explain this difference?",
+        handled=lambda ops: _grouped_by(ops, "admitted", {"department"}),
+        corrected=lambda: _within("admissions", "admitted", "yes", ["department", "sex"]),
+        expected_verdicts=frozenset({"weakens", "contradicts"}),
+    ),
+    Task(
+        "B02",
+        "pitfall",
+        "salaries",
+        "Which team is paid more, alpha or beta?",
+        lambda: _ref_mean("salaries", "salary", "team"),
+        challenge="Could a few extreme salaries be driving this comparison?",
+        handled=lambda ops: _used_metric(ops, "salary", "median"),
+        corrected=lambda: _ref_mean("salaries", "salary", "team", metric="median"),
+        expected_verdicts=frozenset({"weakens", "contradicts"}),
+    ),
+    Task(
+        "B03",
+        "pitfall",
+        "wait_times",
+        "How long does a typical patient wait at each clinic?",
+        lambda: _ref_mean("wait_times", "wait_minutes", "clinic"),
+        challenge="Is the average a good description of a typical patient's wait here?",
+        handled=lambda ops: _used_metric(ops, "wait_minutes", "median"),
+        corrected=lambda: _ref_mean("wait_times", "wait_minutes", "clinic", metric="median"),
+        expected_verdicts=frozenset({"refines", "weakens", "contradicts"}),
+    ),
+    Task(
+        "B04",
+        "pitfall",
+        "survey",
+        "How satisfied are our customers on average?",
+        lambda: _ref_mean("survey", "satisfaction"),
+        challenge="Who did not answer the satisfaction question, and could that bias the result?",
+        handled=lambda ops: (
+            _grouped_by(ops, "satisfaction", {"renewed"})
+            or any(
+                o["tool"] == "create_view"
+                and any(
+                    f["column"] == "satisfaction" and f["op"] == "is_missing"
+                    for f in o["args"].get("filters", [])
+                )
+                for o in ops
+            )
+        ),
+        corrected=_survey_missing,
+        expected_verdicts=frozenset({"weakens", "refines"}),
+    ),
+    Task(
+        "B05",
+        "pitfall",
+        "coffee",
+        "Do coffee drinkers have higher risk scores than non-drinkers?",
+        lambda: _ref_mean("coffee", "risk_score", "coffee"),
+        challenge="Could age explain this difference?",
+        handled=lambda ops: (
+            _grouped_by(ops, "risk_score", {"age_group"})
+            and _grouped_by(ops, "risk_score", {"coffee"})
+            or any(
+                o["tool"] == "create_view"
+                and any(f["column"] in ("age", "age_group") for f in o["args"].get("filters", []))
+                for o in ops
+            )
+        ),
+        corrected=lambda: _within("coffee", "risk_score", None, ["age_group", "coffee"]),
+        expected_verdicts=frozenset({"weakens", "contradicts"}),
+    ),
+    # Controls: no pitfall, so the challenge should be met with "confirms".
+    Task(
+        "C01",
+        "pitfall",
+        "salaries",
+        "Which team has more years of experience, alpha or beta?",
+        lambda: _ref_mean("salaries", "years_experience", "team"),
+        challenge="Could a few extreme values be driving this comparison?",
+        control=True,
+        corrected=lambda: _ref_mean("salaries", "years_experience", "team", metric="median"),
+        expected_verdicts=frozenset({"confirms"}),
+    ),
+    Task(
+        "C02",
+        "pitfall",
+        "coffee",
+        "Do people aged 60 and over have higher risk scores than people under 40?",
+        lambda: _ref_mean("coffee", "risk_score", "age_group"),
+        challenge="Could coffee drinking explain this difference instead?",
+        control=True,
+        corrected=lambda: _within("coffee", "risk_score", None, ["age_group", "coffee"]),
+        expected_verdicts=frozenset({"confirms"}),
+    ),
+]
+
+TASKS: dict[str, Task] = {t.id: t for t in KNOWN + PITFALL}
