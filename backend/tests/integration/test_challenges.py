@@ -839,3 +839,154 @@ def test_revises_link_names_the_owning_run(
         (claim,) = run_detail(db, run).claims
     # The revised claim belongs to the grandparent run, not the direct parent.
     assert [(r.claim_id, r.run_id) for r in claim.revises] == [(target, original.run_id)]
+
+
+# --- second review regressions ------------------------------------------------------------
+
+
+def test_branch_claim_lists_ancestor_operations(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    from app.api.views import run_detail
+
+    (target,) = original.claim_ids
+    child, _ = challenge(session_factory, settings, original, target, [confirm_citing_parent()])
+    with session_factory() as db:
+        run = db.get(AnalysisRun, child.run_id)
+        assert run is not None
+        (claim,) = run_detail(db, run).claims
+    (op,) = claim.cited_operations
+    assert op.run_id == original.run_id and op.evidence_id == claim.evidence_ids[0]
+    assert op.tool_name == "summarize"
+
+
+def test_challenges_rejected_in_demo_mode(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    class ReplayLike(FakeLLMClient):
+        def bind_question(self, question: str) -> None:  # the replay client's hook
+            pass
+
+    (target,) = original.claim_ids
+    orchestrator = AgentOrchestrator(session_factory, ReplayLike([]), settings)
+    with pytest.raises(ChallengeNotAllowedError) as info:
+        orchestrator.start_challenge(original.run_id, target, "x")
+    assert info.value.code == "DEMO_CHALLENGES_UNAVAILABLE"
+
+
+def test_snapshot_shows_branch_status_at_that_time(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    (target,) = original.claim_ids
+    child, _ = challenge(session_factory, settings, original, target, [confirm_citing_parent()])
+    with session_factory() as db:
+        created = db.scalar(
+            select(TimelineEvent.sequence_no).where(
+                TimelineEvent.run_id == child.run_id,
+                TimelineEvent.event_type == "BRANCH_CREATED",
+            )
+        )
+        then = run_graph(db, original.run_id, at_sequence=created)
+        now = run_graph(db, original.run_id)
+    status = lambda g: next(n.data["status"] for n in g.nodes if n.id == child.run_id)  # noqa: E731
+    assert (status(then), status(now)) == ("running", "completed")
+
+
+def test_bad_citation_hint_is_bounded_and_useful(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    (target,) = original.claim_ids
+    bad = calls(
+        tool_call(
+            "submit_answer",
+            {
+                "explanation": "x",
+                "claims": [{"text": "t", "evidence_ids": ["ev_invented"]}],
+                "verdict_kind": "confirms",
+                "verdict_rationale": "r",
+            },
+        )
+    )
+    _, llm = challenge(session_factory, settings, original, target, [bad, confirm_citing_parent()])
+    details = payloads(llm.requests[1])[-1]["error"]["details"]
+    with session_factory() as db:
+        target_ev = set(
+            db.scalars(select(ClaimEvidence.evidence_id).where(ClaimEvidence.claim_id == target))
+        )
+    assert target_ev <= set(details["valid_evidence_ids"])  # what the brief listed
+    assert len(details["valid_evidence_ids"]) <= 20
+    assert details["valid_count"] >= len(details["valid_evidence_ids"])
+
+
+def test_follow_up_history_describes_the_challenge(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    (target,) = original.claim_ids
+    challenge(
+        session_factory, settings, original, target, [confirm_citing_parent()], "Are you sure?"
+    )
+    follow_up, llm = agent(
+        session_factory, settings, [calls(tool_call("submit_answer", {"explanation": "x"}))]
+    )
+    follow_up.ask("Next question", original.conversation_id)
+    contents = [m["content"] for m in llm.requests[0]]
+    assert any(
+        c.startswith(
+            'Challenge of the claim "Non-private workers average N hours.": '
+            "Are you sure? (verdict: confirms)"
+        )
+        for c in contents
+    )
+
+
+def test_rationale_quoting_the_challenged_claim_is_not_flagged(
+    session_factory: sessionmaker[Session], settings: Settings, sample_ids: dict[str, str]
+) -> None:
+    from app.api.views import run_detail
+
+    def answer(messages: Messages) -> ModelResponse:
+        ev = payloads(messages)[-1]["evidence_id"]
+        return calls(
+            tool_call(
+                "submit_answer",
+                {
+                    "explanation": "x",
+                    "claims": [{"text": "The mean age is 38.6 years.", "evidence_ids": [ev]}],
+                },
+            )
+        )
+
+    first = agent(
+        session_factory,
+        settings,
+        [
+            calls(
+                tool_call(
+                    "summarize",
+                    {"view_id": sample_ids["view_id"], "columns": ["age"], "metrics": ["mean"]},
+                )
+            ),
+            answer,
+        ],
+    )[0].ask("Mean age?")
+    (target,) = first.claim_ids
+
+    def confirm(m):
+        return calls(
+            tool_call(
+                "submit_answer",
+                {
+                    "explanation": "The original 38.6 holds; 99 is new.",
+                    "claims": [{"text": "Same mean.", "evidence_ids": [parent_ev(m)]}],
+                    "verdict_kind": "confirms",
+                    "verdict_rationale": "38.6 is right.",
+                },
+            )
+        )
+
+    child, _ = challenge(session_factory, settings, first, target, [confirm])
+    with session_factory() as db:
+        run = db.get(AnalysisRun, child.run_id)
+        assert run is not None
+        answer_out = run_detail(db, run).answer
+    assert answer_out is not None and answer_out.unverified_numbers == ["99"]

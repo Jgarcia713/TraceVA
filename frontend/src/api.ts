@@ -71,10 +71,13 @@ export interface ClaimOut {
   citation_origin: "agent_proposed";
   assumptions: { stated: AssumptionOut[]; derived: AssumptionOut[] };
   revises: { claim_id: string; run_id: string; kind: RevisionKind; origin: "agent_proposed" }[];
+  /** The operation behind each cited evidence, from this run or an earlier run (M4). */
+  cited_operations: OperationOut[];
 }
 
 export interface OperationOut {
   id: string;
+  run_id: string;
   sequence_no: number;
   tool_name: string;
   status: "succeeded" | "failed";

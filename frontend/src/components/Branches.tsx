@@ -12,8 +12,11 @@ const VERDICT_TEXT: Record<VerdictOut["kind"], string> = {
   inconclusive: "is inconclusive",
 };
 
-export function VerdictBadge({ verdict }: { verdict: VerdictOut | null }) {
-  if (!verdict) return <span className="badge badge-untested">no verdict yet</span>;
+export function VerdictBadge({ verdict, status }: { verdict: VerdictOut | null; status?: string }) {
+  if (!verdict)
+    return (
+      <span className="badge badge-untested">{status === "failed" ? "no verdict (run failed)" : "no verdict yet"}</span>
+    );
   return (
     <span
       className={`badge verdict verdict-${verdict.kind}`}
@@ -50,7 +53,7 @@ export function BranchBanner({
         </p>
       )}
       <p>
-        <span className="hint">Agent's verdict:</span> <VerdictBadge verdict={run.branch.verdict} />{" "}
+        <span className="hint">Agent's verdict:</span> <VerdictBadge verdict={run.branch.verdict} status={run.status} />{" "}
         {run.branch.verdict && <span className="verdict-rationale">{run.branch.verdict.rationale}</span>}
       </p>
       <button type="button" className="link" onClick={onViewParent}>
@@ -177,7 +180,7 @@ export function ChildBranches({
               <span className="branch-target">{target?.text ?? shortId(child.target_claim_id)}</span>
               <span className="branch-meta">
                 <span className={`status status-${child.status}`}>{child.status}</span>
-                <VerdictBadge verdict={child.verdict} />
+                <VerdictBadge verdict={child.verdict} status={child.status} />
               </span>
               <span className="branch-actions">
                 <button type="button" className="link" onClick={() => onView(child)}>

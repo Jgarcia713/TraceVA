@@ -47,10 +47,49 @@ def message_out(session: Session, message: ChatMessage) -> MessageOut:
         created_at=message.created_at,
     )
     if message.role == "assistant" and message.run_id is not None:
-        claim_texts = session.scalars(select(Claim.text).where(Claim.run_id == message.run_id))
+        claim_texts = list(
+            session.scalars(select(Claim.text).where(Claim.run_id == message.run_id))
+        )
+        # A verdict rationale may quote the challenged (grounded) claim of the parent run.
+        challenged = session.scalar(
+            select(Claim.text)
+            .join(Revision, Revision.target_claim_id == Claim.id)
+            .where(Revision.child_run_id == message.run_id)
+        )
+        if challenged:
+            claim_texts.append(challenged)
         out.verified = False
         out.unverified_numbers = unverified_numbers(explanation_part(message.content), claim_texts)
     return out
+
+
+def operation_out(op: Operation, evidence_id: str | None) -> OperationOut:
+    return OperationOut(
+        id=op.id,
+        run_id=op.run_id,
+        sequence_no=op.sequence_no,
+        tool_name=op.tool_name,
+        status=op.status,  # type: ignore[arg-type]
+        raw_arguments=op.raw_arguments,
+        args=op.args_json,
+        error=op.error_json,
+        input_ids=op.input_ids_json,
+        output_ids=op.output_ids_json,
+        evidence_id=evidence_id,
+        started_at=op.started_at,
+        completed_at=op.completed_at,
+    )
+
+
+def _cited_operations(session: Session, claim_id: str) -> list[OperationOut]:
+    rows = session.execute(
+        select(Operation, Evidence.id)
+        .join(Evidence, Evidence.operation_id == Operation.id)
+        .join(ClaimEvidence, ClaimEvidence.evidence_id == Evidence.id)
+        .where(ClaimEvidence.claim_id == claim_id)
+        .order_by(Evidence.created_at)
+    )
+    return [operation_out(op, evidence_id) for op, evidence_id in rows]
 
 
 def _assumption_out(entry: dict[str, Any]) -> AssumptionOut:
@@ -74,20 +113,7 @@ def _base_run_detail(session: Session, run: AnalysisRun) -> RunDetail:
         ).all()
     )
     operations = [
-        OperationOut(
-            id=op.id,
-            sequence_no=op.sequence_no,
-            tool_name=op.tool_name,
-            status=op.status,  # type: ignore[arg-type]
-            raw_arguments=op.raw_arguments,
-            args=op.args_json,
-            error=op.error_json,
-            input_ids=op.input_ids_json,
-            output_ids=op.output_ids_json,
-            evidence_id=evidence_by_op.get(op.id),
-            started_at=op.started_at,
-            completed_at=op.completed_at,
-        )
+        operation_out(op, evidence_by_op.get(op.id))
         for op in session.scalars(
             select(Operation).where(Operation.run_id == run.id).order_by(Operation.sequence_no)
         )
@@ -108,6 +134,7 @@ def _base_run_detail(session: Session, run: AnalysisRun) -> RunDetail:
                 text=claim.text,
                 status=claim.status,
                 evidence_ids=list(cited),
+                cited_operations=_cited_operations(session, claim.id),
                 assumptions=ClaimAssumptions(
                     stated=[_assumption_out(a) for a in bearing["stated"]],
                     derived=[_assumption_out(a) for a in bearing["derived"]],

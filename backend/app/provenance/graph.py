@@ -98,18 +98,20 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
     def add(node: Node) -> None:
         nodes.setdefault(node.id, node)
 
-    status = run.status
-    if at_sequence is not None:  # status as of the snapshot, not the current one
+    def status_at(other: AnalysisRun) -> str:
+        """A run's status as of the snapshot (its current status if there is none)."""
+        if at_sequence is None:
+            return other.status
         terminal = session.scalar(
             select(TimelineEvent.event_type).where(
-                TimelineEvent.run_id == run_id,
+                TimelineEvent.run_id == other.id,
                 TimelineEvent.event_type.in_(["RUN_COMPLETED", "RUN_FAILED"]),
                 TimelineEvent.sequence_no <= at_sequence,
             )
         )
-        status = {"RUN_COMPLETED": "completed", "RUN_FAILED": "failed"}.get(
-            terminal or "", "running"
-        )
+        return {"RUN_COMPLETED": "completed", "RUN_FAILED": "failed"}.get(terminal or "", "running")
+
+    status = status_at(run)
     add(Node(run.id, "run", f"run ({status})", data={"status": status}))
 
     messages = session.scalars(select(ChatMessage).where(ChatMessage.run_id == run_id)).all()
@@ -217,8 +219,8 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
                 Node(
                     parent.id,
                     "run",
-                    f"parent run ({parent.status})",
-                    data={"status": parent.status, "role": "parent"},
+                    f"parent run ({status_at(parent)})",
+                    data={"status": status_at(parent), "role": "parent"},
                 )
             )
             edges.add(Edge(run.id, parent.id, "BRANCHES_FROM", BACKEND))
@@ -293,9 +295,9 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
                 Node(
                     child_run.id,
                     "run",
-                    f"challenge branch ({child_run.status})",
+                    f"challenge branch ({status_at(child_run)})",
                     data={
-                        "status": child_run.status,
+                        "status": status_at(child_run),
                         "role": "child",
                         "target_claim_id": child.target_claim_id,
                     },

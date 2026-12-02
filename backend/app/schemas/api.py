@@ -160,10 +160,13 @@ class ClaimOut(BaseModel):
     citation_origin: Literal["agent_proposed"] = "agent_proposed"
     assumptions: ClaimAssumptions
     revises: list[RevisesOut] = Field(default_factory=list)
+    # The operation behind each cited evidence, from this run or an ancestor (M4).
+    cited_operations: list[OperationOut] = Field(default_factory=list)
 
 
 class OperationOut(BaseModel):
     id: str
+    run_id: str
     sequence_no: int
     tool_name: str
     status: Literal["succeeded", "failed"]

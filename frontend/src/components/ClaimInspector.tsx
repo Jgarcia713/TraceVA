@@ -20,6 +20,7 @@ interface Props {
   charts: ChartSpec[] | null;
   graph: GraphOut | null;
   busy: boolean;
+  demoMode: boolean;
   comparison: RunComparison | null;
   onChallenge: (claimId: string, text: string) => Promise<void>;
   onSelectRun: (runId: string, claimId?: string) => void;
@@ -34,6 +35,7 @@ export function ClaimInspector({
   charts,
   graph,
   busy,
+  demoMode,
   comparison,
   onChallenge,
   onSelectRun,
@@ -87,9 +89,13 @@ export function ClaimInspector({
           <h3>Cited evidence</h3>
           <ul className="evidence-list">
             {claim.evidence_ids.map((id) => {
-              const op = run.operations.find((o) => o.evidence_id === id);
+              const op = claim.cited_operations.find((o) => o.evidence_id === id);
               return (
-                <EvidenceItem key={id} id={id} label={op ? describeOperation(op, graph) : "?"} />
+                <EvidenceItem
+                  key={id}
+                  id={id}
+                  label={op ? describeOperation(op, graph) + (op.run_id !== run.id ? " (from an earlier run)" : "") : "?"}
+                />
               );
             })}
           </ul>
@@ -108,9 +114,12 @@ export function ClaimInspector({
             </ul>
           )}
 
-          {run.status === "completed" && (
-            <ChallengeForm key={claim.id} claim={claim} busy={busy} onChallenge={(text) => onChallenge(claim.id, text)} />
-          )}
+          {run.status === "completed" &&
+            (demoMode ? (
+              <p className="hint">Challenges are not part of the recorded demo; they need a live model.</p>
+            ) : (
+              <ChallengeForm key={claim.id} claim={claim} busy={busy} onChallenge={(text) => onChallenge(claim.id, text)} />
+            ))}
         </>
       )}
 

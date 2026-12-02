@@ -301,6 +301,7 @@ export function App() {
             charts={charts}
             graph={graph}
             busy={activeRunId !== null}
+            demoMode={demo?.enabled ?? false}
             comparison={comparison && (comparison.run_a === selectedRun.id || comparison.run_b === selectedRun.id) ? comparison : null}
             onChallenge={challenge}
             onSelectRun={selectRun}

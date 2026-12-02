@@ -284,9 +284,13 @@ class AgentOrchestrator:
             conversation_id = parent.conversation_id
             lineage = self._lineage(session, run_id)
             prompt = self._challenge_prompt(session, parent, claim, text)
-        bind = getattr(self._llm, "bind_question", None)
-        if callable(bind):
-            bind(text)
+        if callable(getattr(self._llm, "bind_question", None)):
+            # Replay (demo) clients replay recorded questions only; recorded challenges
+            # with ancestor-ID remapping are not supported yet.
+            raise ChallengeNotAllowedError(
+                "DEMO_CHALLENGES_UNAVAILABLE",
+                "challenges are not available in demo (replay) mode",
+            )
         datasets = self._dataset_context()
         return self._start_run(
             text,
@@ -305,6 +309,32 @@ class AgentOrchestrator:
             run = session.get(AnalysisRun, current)
             current = run.parent_run_id if run else None
         return tuple(chain)
+
+    MAX_CITABLE_HINT = 20
+
+    def _citable_hint(
+        self, session: Session, run_id: str, challenge: ChallengeContext | None
+    ) -> list[str]:
+        """Valid IDs to show the model after a bad citation: this run's evidence plus the
+        evidence listed in the challenge brief, capped (the full lineage can be large)."""
+        own = list(
+            session.scalars(
+                select(Evidence.id)
+                .join(Operation, Evidence.operation_id == Operation.id)
+                .where(Operation.run_id == run_id)
+                .order_by(Evidence.created_at)
+            )
+        )
+        shown: list[str] = []
+        if challenge is not None:
+            shown = list(
+                session.scalars(
+                    select(ClaimEvidence.evidence_id).where(
+                        ClaimEvidence.claim_id == challenge.target_claim_id
+                    )
+                )
+            )
+        return list(dict.fromkeys(own + shown))[: self.MAX_CITABLE_HINT]
 
     def _challenge_prompt(
         self, session: Session, parent: AnalysisRun, claim: Claim, text: str
@@ -781,7 +811,11 @@ class AgentOrchestrator:
                 return _error(
                     ToolErrorCode.INVALID_CITATIONS,
                     f"claims cite evidence_ids that were not produced in {where}",
-                    {"unknown_evidence_ids": unknown, "valid_evidence_ids": sorted(run_evidence)},
+                    {
+                        "unknown_evidence_ids": unknown,
+                        "valid_evidence_ids": self._citable_hint(session, run_id, challenge),
+                        "valid_count": len(run_evidence),
+                    },
                 )
             revisable: set[str] = set()
             if isinstance(answer, SubmitChallengeAnswerInput):
@@ -1113,6 +1147,18 @@ class AgentOrchestrator:
                 claims = session.scalars(
                     select(Claim.text).where(Claim.run_id == run.id).order_by(Claim.sequence_no)
                 ).all()
+                revision = session.scalar(select(Revision).where(Revision.child_run_id == run.id))
+                if revision is not None:  # a challenge: say what was challenged and how
+                    target = session.get(Claim, revision.target_claim_id)
+                    verdict = session.scalar(
+                        select(RevisionVerdict.kind).where(
+                            RevisionVerdict.revision_id == revision.id
+                        )
+                    )
+                    question = (
+                        f'Challenge of the claim "{target.text if target else "?"}": '
+                        f"{question or ''}" + (f" (verdict: {verdict})" if verdict else "")
+                    )
                 history.append(
                     {
                         "question": question or "",

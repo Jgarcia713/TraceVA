@@ -46,6 +46,6 @@ A user can challenge any claim of a completed run. The challenge creates a child
   Two bugs found and fixed:
   1. `aria-invalid` was synced before `:user-invalid` updated after a failed submit; it is now synced on the native `invalid` event.
   2. The parent's branch list stayed "running · no verdict yet" after the branch completed. The refresh was tied to the poll effect, which had already ended. It is now independent of the poll, and `selectRun` refreshes cached runs.
-- **Code review:** 6 findings, all fixed (see ADR-006, Implementation notes). 209 backend tests.
+- **Code reviews:** two rounds, with 6 and 7 findings, all fixed (see ADR-006, Implementation notes). 215 backend tests. The ancestor-evidence label fix was re-checked in the browser: parent evidence shows as "(from an earlier run)", with no console errors.
 - **Phase 2 polish noted:** the comparison prints raw operator names (`ne`) in `create_view` rows, while view labels use symbols (`≠`).
 - **Environment note:** on this Windows machine, `http://localhost:8000` adds about 2.4 s per request (an IPv6 attempt before falling back to IPv4), compared with 0.25 s for `127.0.0.1`. The Vite proxy already targets `127.0.0.1`; scripts and tests should too.
