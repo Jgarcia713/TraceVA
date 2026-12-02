@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type ChartSpec, type DemoInfo, type GraphOut, type MessageOut, type RunDetail } from "./api";
+import {
+  api,
+  ApiError,
+  type ChartSpec,
+  type ChildBranchOut,
+  type DemoInfo,
+  type GraphOut,
+  type MessageOut,
+  type RunComparison,
+  type RunDetail,
+} from "./api";
 import { ChatPanel } from "./components/ChatPanel";
 import { ClaimInspector } from "./components/ClaimInspector";
 import { ProvenanceGraph } from "./components/ProvenanceGraph";
@@ -24,6 +34,7 @@ export function App() {
   const [graph, setGraph] = useState<GraphOut | null>(null);
   const [atSequence, setAtSequence] = useState<number | null>(null);
   const [charts, setCharts] = useState<ChartSpec[] | null>(null);
+  const [comparison, setComparison] = useState<RunComparison | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Single polite live region for meaningful completions (not "loading" states).
   const [announcement, setAnnouncement] = useState("");
@@ -44,6 +55,7 @@ export function App() {
       setSelectedClaimId(null);
       setGraph(null);
       setCharts(null);
+      setComparison(null);
       setError(null);
     } catch (e) {
       setError(`Could not start a conversation (${errorMessage(e)}). Is the backend running?`);
@@ -89,12 +101,21 @@ export function App() {
           return;
         }
         setActiveRunId(null);
+        if (run.branch) {
+          const parentId = run.branch.parent_run_id;
+          api
+            .run(parentId)
+            .then((parent) => !cancelled && setRuns((r) => ({ ...r, [parent.id]: parent })))
+            .catch(() => undefined);
+        }
         setAnnouncement(
           run.status === "completed"
             ? `Answer ready with ${run.claims.length} claim${run.claims.length === 1 ? "" : "s"}.`
             : `Analysis failed: ${run.error?.code ?? "unknown error"}.`,
         );
         if (selectedRunRef.current === run.id) setSelectedClaimId(run.claims[0]?.id ?? null);
+        if (run.branch && run.status === "completed")
+          setAnnouncement(`Challenge finished: the agent's verdict is ${run.branch.verdict?.kind ?? "missing"}.`);
         try {
           await refreshMessages(conversationId);
         } catch (e) {
@@ -177,6 +198,62 @@ export function App() {
     setAtSequence(null);
   };
 
+  const loadRun = useCallback(async (runId: string) => {
+    const run = await api.run(runId);
+    setRuns((r) => ({ ...r, [run.id]: run }));
+    return run;
+  }, []);
+
+  // Navigate to another run (a parent or a branch), loading it if needed.
+  const selectRun = (runId: string, claimId?: string) => {
+    setSelectedRunId(runId);
+    setAtSequence(null);
+    if (comparison && comparison.run_a !== runId && comparison.run_b !== runId) setComparison(null);
+    const known = runs[runId];
+    const pick = (run: RunDetail) =>
+      setSelectedClaimId(claimId && run.claims.some((c) => c.id === claimId) ? claimId : run.claims[0]?.id ?? null);
+    if (known) pick(known);
+    else
+      loadRun(runId)
+        .then(pick)
+        .catch((e) => setError(`Could not load run (${errorMessage(e)}).`));
+  };
+
+  // A branch's banner names the challenged claim, which lives in the parent run.
+  const selectedParentId = selectedRunId ? runs[selectedRunId]?.branch?.parent_run_id : undefined;
+  useEffect(() => {
+    if (selectedParentId && !runs[selectedParentId]) void loadRun(selectedParentId).catch(() => undefined);
+  }, [selectedParentId, runs, loadRun]);
+
+  const challenge = async (claimId: string, text: string) => {
+    if (!selectedRunId || !conversationId) return;
+    let runId: string;
+    try {
+      runId = (await api.challenge(selectedRunId, claimId, text)).run_id;
+    } catch (e) {
+      throw new Error(errorMessage(e)); // shown next to the form
+    }
+    setComparison(null);
+    setSelectedRunId(runId);
+    setSelectedClaimId(null);
+    setAtSequence(null);
+    setActiveRunId(runId);
+    try {
+      await refreshMessages(conversationId);
+    } catch (e) {
+      setError(`Could not refresh messages (${errorMessage(e)}).`);
+    }
+  };
+
+  const compare = (child: ChildBranchOut) => {
+    if (!selectedRunId) return;
+    const original = selectedRunId;
+    api
+      .compare(original, child.run_id)
+      .then((c) => selectedRunRef.current === original && setComparison(c))
+      .catch((e) => setError(`Could not compare runs (${errorMessage(e)}).`));
+  };
+
   const selectedRun = selectedRunId ? runs[selectedRunId] : null;
   const selectedClaim = selectedRun?.claims.find((c) => c.id === selectedClaimId) ?? null;
   const createdSeqs = graph?.nodes.map((n) => n.created_seq).filter((s): s is number => s !== null) ?? [];
@@ -210,7 +287,19 @@ export function App() {
           onNewConversation={() => void startConversation()}
         />
         {selectedRun ? (
-          <ClaimInspector run={selectedRun} claim={selectedClaim} charts={charts} graph={graph} />
+          <ClaimInspector
+            run={selectedRun}
+            parent={selectedRun.branch ? runs[selectedRun.branch.parent_run_id] : undefined}
+            claim={selectedClaim}
+            charts={charts}
+            graph={graph}
+            busy={activeRunId !== null}
+            comparison={comparison && (comparison.run_a === selectedRun.id || comparison.run_b === selectedRun.id) ? comparison : null}
+            onChallenge={challenge}
+            onSelectRun={selectRun}
+            onCompare={compare}
+            onCloseComparison={() => setComparison(null)}
+          />
         ) : (
           <section className="panel inspector">
             <header className="panel-header">
@@ -226,7 +315,11 @@ export function App() {
           atSequence={atSequence}
           onSequence={setAtSequence}
           onSelectNode={(id, type) => {
-            if (type === "claim" && selectedRunId) selectClaim(selectedRunId, id);
+            if (type === "claim" && selectedRunId) {
+              const owner = graph?.nodes.find((n) => n.id === id)?.data.run_id;
+              if (typeof owner === "string" && owner !== selectedRunId) selectRun(owner, id);
+              else selectClaim(selectedRunId, id);
+            } else if (type === "run" && id !== selectedRunId) selectRun(id);
           }}
         />
       </main>

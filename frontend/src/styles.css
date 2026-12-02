@@ -153,3 +153,41 @@ progress.loading-spinner:indeterminate {
   border: 0 !important;
   white-space: nowrap !important;
 }
+
+/* challenge branches (M4) */
+.msg-challenge { background: #6b3fa0; }
+.msg-kind { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.branch-banner { margin-top: 12px; padding: 8px 12px; border: 1px solid #d9cbee; border-left: 4px solid #6b3fa0; border-radius: 8px; background: #f7f2fd; font-size: 13px; }
+.branch-banner h3 { margin-top: 0; color: #4b2a78; }
+.branch-banner p { margin: 4px 0; text-wrap: pretty; }
+.verdict { margin-left: 0; }
+.verdict-confirms, .verdict-refines { background: #e3f4ec; color: #1f6e4f; }
+.verdict-weakens { background: #fff1d6; color: #8a5a00; }
+.verdict-contradicts { background: #fdecea; color: #8e2a1f; }
+.verdict-inconclusive { background: #eef0f3; color: var(--muted); }
+.verdict-rationale { text-wrap: pretty; }
+.challenge-form { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 8px; }
+.challenge-form label { font-size: 13px; font-weight: 600; }
+.challenge-form textarea { font: inherit; font-size: max(1rem, 1em); padding: 8px 10px; border: 1px solid #767676; border-radius: 8px; resize: vertical; min-block-size: 4.5em; }
+.challenge-form textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.challenge-form textarea:user-invalid { border-color: var(--bad); background: #fdf3f2; }
+.field-error { display: none; margin: 0; color: #8e2a1f; font-size: 12px; }
+.challenge-form textarea:user-invalid + .field-error { display: block; }
+.challenge-form .hint { margin: 2px 0 4px; text-wrap: pretty; }
+.primary { align-self: flex-start; min-block-size: 32px; background: #6b3fa0; color: #fff; border: none; border-radius: 8px; padding: 0 14px; }
+.branches { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.branches li { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--line); border-left: 3px solid #6b3fa0; border-radius: 6px; padding: 6px 8px; }
+.branch-meta, .branch-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.comparison { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fcfcfe; font-size: 13px; }
+.comparison-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.comparison-head h3 { margin: 0; }
+.comparison h4 { font-size: 12px; margin: 12px 0 4px; color: var(--muted); }
+.table-wrapper { overflow: auto; max-block-size: 260px; margin-top: 8px; }
+.table-wrapper:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.compare-table { border-collapse: separate; border-spacing: 0; inline-size: 100%; font-size: 12px; }
+.compare-table caption { text-align: left; font-weight: 600; padding-block-end: 4px; }
+.compare-table th, .compare-table td { border-bottom: 1px solid var(--line); padding: 3px 8px 3px 0; text-align: left; vertical-align: top; }
+.compare-table thead th { position: sticky; inset-block-start: 0; background: #fcfcfe; z-index: 1; }
+.compare-table tbody th { font-weight: normal; }
+.compare-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compare-claims { margin: 0; padding-left: 18px; }

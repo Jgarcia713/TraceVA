@@ -124,7 +124,8 @@ def confirm_citing_parent(kind: str = "confirms") -> ScriptStep:
                 {
                     "explanation": "The original result holds.",
                     "claims": [{"text": "The mean stands.", "evidence_ids": [ev]}],
-                    "verdict": {"kind": kind, "rationale": "Same evidence, same mean."},
+                    "verdict_kind": kind,
+                    "verdict_rationale": "Same evidence, same mean.",
                 },
             )
         )
@@ -306,7 +307,8 @@ def test_weaken_with_new_evidence_and_revision_link(
                             "revision_kind": "weakens",
                         }
                     ],
-                    "verdict": {"kind": "weakens", "rationale": "Median and mean differ."},
+                    "verdict_kind": "weakens",
+                    "verdict_rationale": "Median and mean differ.",
                 },
             )
         )
@@ -365,7 +367,8 @@ def test_sibling_branch_evidence_is_not_citable(
                     {
                         "explanation": "x",
                         "claims": [{"text": "t", "evidence_ids": [payloads(m)[-1]["evidence_id"]]}],
-                        "verdict": {"kind": "inconclusive", "rationale": "r"},
+                        "verdict_kind": "inconclusive",
+                        "verdict_rationale": "r",
                     },
                 )
             ),
@@ -381,7 +384,8 @@ def test_sibling_branch_evidence_is_not_citable(
             {
                 "explanation": "x",
                 "claims": [{"text": "t", "evidence_ids": [sibling_ev]}],
-                "verdict": {"kind": "confirms", "rationale": "r"},
+                "verdict_kind": "confirms",
+                "verdict_rationale": "r",
             },
         )
     )
@@ -420,7 +424,8 @@ def test_chained_challenge_reaches_grandparent(
                         "revision_kind": "refines",
                     }
                 ],
-                "verdict": {"kind": "refines", "rationale": "r"},
+                "verdict_kind": "refines",
+                "verdict_rationale": "r",
             },
         )
     )
@@ -450,7 +455,8 @@ def test_revision_must_target_the_lineage(
                         "revision_kind": "weakens",
                     }
                 ],
-                "verdict": {"kind": "weakens", "rationale": "r"},
+                "verdict_kind": "weakens",
+                "verdict_rationale": "r",
             },
         )
     )
@@ -460,7 +466,8 @@ def test_revision_must_target_the_lineage(
             {
                 "explanation": "x",
                 "claims": [{"text": "t", "evidence_ids": ["ev_x"], "revises_claim_id": target}],
-                "verdict": {"kind": "weakens", "rationale": "r"},
+                "verdict_kind": "weakens",
+                "verdict_rationale": "r",
             },
         )
     )
@@ -482,7 +489,8 @@ def test_revision_must_target_the_lineage(
                         "revision_kind": "weakens",
                     }
                 ],
-                "verdict": {"kind": "weakens", "rationale": "r"},
+                "verdict_kind": "weakens",
+                "verdict_rationale": "r",
             },
         )
     )
@@ -564,7 +572,8 @@ def test_compare_parent_and_branch(
                             "caveats": ["Median used."],
                         }
                     ],
-                    "verdict": {"kind": "refines", "rationale": "Median is more robust."},
+                    "verdict_kind": "refines",
+                    "verdict_rationale": "Median is more robust.",
                 },
             )
         )

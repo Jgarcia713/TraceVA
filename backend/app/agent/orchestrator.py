@@ -829,8 +829,8 @@ class AgentOrchestrator:
                 assert challenge is not None
                 verdict = RevisionVerdict(
                     revision_id=challenge.revision_id,
-                    kind=str(answer.verdict.kind),
-                    rationale=answer.verdict.rationale,
+                    kind=str(answer.verdict_kind),
+                    rationale=answer.verdict_rationale,
                     origin="agent_proposed",
                 )
                 session.add(verdict)
@@ -838,8 +838,8 @@ class AgentOrchestrator:
                 self._emit(
                     session, run_id, EventType.VERDICT_RECORDED, EntityType.VERDICT, verdict.id
                 )
-                header = f"Verdict on the challenged claim: {answer.verdict.kind}."
-                content = f"{header} {answer.verdict.rationale}\n\n{answer.explanation}"
+                header = f"Verdict on the challenged claim: {answer.verdict_kind}."
+                content = f"{header} {answer.verdict_rationale}\n\n{answer.explanation}"
             else:
                 content = answer.explanation
             if answer.caveats:

@@ -88,18 +88,6 @@ class ChallengeClaimDraft(ClaimDraft):
         return self
 
 
-class ChallengeVerdict(StrictInput):
-    kind: RevisionKind = Field(
-        description=(
-            "How the challenged claim holds up: confirms (still stands), refines (stands, "
-            "made more precise), weakens, contradicts, or inconclusive."
-        )
-    )
-    rationale: str = Field(
-        min_length=1, max_length=1000, description="One or two sentences, citing what you found."
-    )
-
-
 class SubmitChallengeAnswerInput(SubmitAnswerInput):
     """Terminal call of a challenge run. The verdict on the challenged claim is required;
     confirming the original claim is a valid outcome."""
@@ -109,4 +97,14 @@ class SubmitChallengeAnswerInput(SubmitAnswerInput):
         max_length=10,
         description="Grounded claims of this investigation (new or restated).",
     )
-    verdict: ChallengeVerdict
+    # Flat fields rather than a nested object: a 4B model sent the nested verdict as a
+    # JSON-encoded string (docs/implementation/m4-challenges.md).
+    verdict_kind: RevisionKind = Field(
+        description=(
+            "Verdict on the challenged claim: confirms (still stands), refines (stands, "
+            "made more precise), weakens, contradicts, or inconclusive."
+        )
+    )
+    verdict_rationale: str = Field(
+        min_length=1, max_length=1000, description="One or two sentences, citing what you found."
+    )

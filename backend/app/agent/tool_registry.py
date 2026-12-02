@@ -129,11 +129,27 @@ def tool_schema_hash(challenge: bool = False) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 
+STRUCTURED_TYPES = {"dict_type", "model_type", "model_attributes_type", "list_type"}
+
+
 def summarize_validation_error(exc: ValidationError) -> str:
+    """Readable, repairable messages. A JSON object or array sent as a *string* (a common
+    small-model mistake) gets an explicit hint; the value is never decoded on its behalf."""
     parts = []
     for err in exc.errors(include_url=False):
         loc = ".".join(str(p) for p in err["loc"]) or "(root)"
-        parts.append(f"{loc}: {err['msg']}")
+        message = f"{loc}: {err['msg']}"
+        value = err.get("input")
+        if (
+            err["type"] in STRUCTURED_TYPES
+            and isinstance(value, str)
+            and value.strip()[:1] in ("{", "[")
+        ):
+            message += (
+                " (you sent a string containing JSON; send the object or array itself, "
+                "not a quoted string)"
+            )
+        parts.append(message)
     return "; ".join(parts)
 
 

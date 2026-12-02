@@ -37,6 +37,31 @@ export interface AssumptionOut {
   operations: string[] | null;
 }
 
+export type RevisionKind = "confirms" | "refines" | "weakens" | "contradicts" | "inconclusive";
+
+/** The agent's stated relation to a challenged claim (agent-proposed, not verified). */
+export interface VerdictOut {
+  kind: RevisionKind;
+  rationale: string;
+  origin: "agent_proposed";
+}
+
+export interface BranchOut {
+  revision_id: string;
+  parent_run_id: string;
+  target_claim_id: string;
+  challenge_message_id: string;
+  verdict: VerdictOut | null;
+}
+
+export interface ChildBranchOut {
+  run_id: string;
+  revision_id: string;
+  target_claim_id: string;
+  status: RunStatus;
+  verdict: VerdictOut | null;
+}
+
 export interface ClaimOut {
   id: string;
   sequence_no: number;
@@ -45,6 +70,7 @@ export interface ClaimOut {
   evidence_ids: string[];
   citation_origin: "agent_proposed";
   assumptions: { stated: AssumptionOut[]; derived: AssumptionOut[] };
+  revises: { claim_id: string; kind: RevisionKind; origin: "agent_proposed" }[];
 }
 
 export interface OperationOut {
@@ -63,6 +89,7 @@ export interface OperationOut {
 export interface RunDetail {
   id: string;
   conversation_id: string;
+  parent_run_id: string | null;
   status: RunStatus;
   created_at: string;
   completed_at: string | null;
@@ -75,6 +102,53 @@ export interface RunDetail {
   claims: ClaimOut[];
   assumptions: AssumptionOut[];
   last_event_sequence: number | null;
+  branch: BranchOut | null;
+  children: ChildBranchOut[];
+}
+
+export interface MethodSignature {
+  tool: string;
+  view?: string;
+  columns?: string[];
+  group_by?: string[];
+  metrics?: string[];
+  filters?: { column: string; op: string; value?: unknown }[];
+  source_id?: string;
+}
+
+export interface Measure {
+  view: string;
+  group: string;
+  column: string;
+  metric: string;
+  value?: number;
+  n?: number;
+  value_a?: number;
+  value_b?: number;
+}
+
+export interface RunComparison {
+  run_a: string;
+  run_b: string;
+  relation: "same" | "a_is_ancestor" | "b_is_ancestor" | "siblings" | "same_conversation" | "unrelated";
+  revision: {
+    revision_id: string;
+    target_claim_id: string;
+    challenge: string | null;
+    verdict: VerdictOut | null;
+  } | null;
+  methods: { only_a: MethodSignature[]; only_b: MethodSignature[]; shared: MethodSignature[] };
+  measures: { only_a: Measure[]; only_b: Measure[]; changed: Measure[]; unchanged_count: number };
+  claims: {
+    a: { id: string; text: string }[];
+    b: { id: string; text: string }[];
+    revises: { claim_id: string; revised_claim_id: string; kind: RevisionKind }[];
+  };
+  assumptions: {
+    only_a: { text: string; source: string }[];
+    only_b: { text: string; source: string }[];
+    shared: { text: string; source: string }[];
+  };
 }
 
 export interface GraphNode {
@@ -176,6 +250,12 @@ export const api = {
       body: JSON.stringify({ content }),
     }),
   run: (runId: string) => request<RunDetail>(`/runs/${runId}`),
+  challenge: (runId: string, targetClaimId: string, content: string) =>
+    request<{ run_id: string; message_id: string; revision_id: string }>(`/runs/${runId}/challenges`, {
+      method: "POST",
+      body: JSON.stringify({ target_claim_id: targetClaimId, content }),
+    }),
+  compare: (runA: string, runB: string) => request<RunComparison>(`/runs/${runA}/compare/${runB}`),
   graph: (runId: string, atSequence?: number) =>
     request<GraphOut>(
       `/runs/${runId}/graph${atSequence === undefined ? "" : `?at_sequence=${atSequence}`}`,

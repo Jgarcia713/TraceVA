@@ -46,7 +46,8 @@ export function ChatPanel(props: Props) {
         )}
         {messages.map((m) =>
           m.role === "user" ? (
-            <div key={m.id} className="msg msg-user">
+            <div key={m.id} className={`msg msg-user${m.run_id && runs[m.run_id]?.branch ? " msg-challenge" : ""}`}>
+              {m.run_id && runs[m.run_id]?.branch && <span className="msg-kind">Challenge</span>}
               {m.content}
             </div>
           ) : (

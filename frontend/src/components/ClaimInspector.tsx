@@ -1,22 +1,59 @@
 import { useState } from "react";
-import { api, type AssumptionOut, type ChartSpec, type ClaimOut, type GraphOut, type RunDetail } from "../api";
+import {
+  api,
+  type AssumptionOut,
+  type ChartSpec,
+  type ChildBranchOut,
+  type ClaimOut,
+  type GraphOut,
+  type RunComparison,
+  type RunDetail,
+} from "../api";
 import { describeOperation, shortId } from "../format";
+import { BranchBanner, ChallengeForm, ChildBranches, ComparisonView } from "./Branches";
 import { ChartView } from "./ChartView";
 
 interface Props {
   run: RunDetail;
+  parent: RunDetail | undefined;
   claim: ClaimOut | null;
   charts: ChartSpec[] | null;
   graph: GraphOut | null;
+  busy: boolean;
+  comparison: RunComparison | null;
+  onChallenge: (claimId: string, text: string) => Promise<void>;
+  onSelectRun: (runId: string, claimId?: string) => void;
+  onCompare: (child: ChildBranchOut) => void;
+  onCloseComparison: () => void;
 }
 
-export function ClaimInspector({ run, claim, charts, graph }: Props) {
+export function ClaimInspector({
+  run,
+  parent,
+  claim,
+  charts,
+  graph,
+  busy,
+  comparison,
+  onChallenge,
+  onSelectRun,
+  onCompare,
+  onCloseComparison,
+}: Props) {
   return (
     <section className="panel inspector">
       <header className="panel-header">
         <h2>Claim and evidence</h2>
         <RunMeta run={run} />
       </header>
+
+      <BranchBanner
+        run={run}
+        parent={parent}
+        onViewParent={() => run.branch && onSelectRun(run.branch.parent_run_id, run.branch.target_claim_id)}
+      />
+
+      {comparison && <ComparisonView comparison={comparison} onClose={onCloseComparison} />}
 
       {!claim ? (
         <p className="empty">
@@ -26,9 +63,17 @@ export function ClaimInspector({ run, claim, charts, graph }: Props) {
         <>
           <blockquote className="claim-focus">
             {claim.text}
-            <span className="badge badge-agent" title="The model chose which evidence to cite; the backend checked it exists in this run">
+            <span className="badge badge-agent" title="The model chose which evidence to cite; the backend checked it exists in this run or its ancestors">
               agent-proposed citation
             </span>
+            {claim.revises.map((r) => (
+              <span key={r.claim_id} className="hint">
+                Revision of an earlier claim ({r.kind}, stated by the agent){" "}
+                <button type="button" className="link" onClick={() => parent && onSelectRun(parent.id, r.claim_id)}>
+                  view earlier claim
+                </button>
+              </span>
+            ))}
           </blockquote>
 
           {charts === null ? (
@@ -62,8 +107,18 @@ export function ClaimInspector({ run, claim, charts, graph }: Props) {
               ))}
             </ul>
           )}
+
+          {run.status === "completed" && (
+            <ChallengeForm key={claim.id} claim={claim} busy={busy} onChallenge={(text) => onChallenge(claim.id, text)} />
+          )}
         </>
       )}
+
+      <ChildBranches
+        run={run}
+        onView={(child) => onSelectRun(child.run_id)}
+        onCompare={onCompare}
+      />
 
       <h3>How the agent got there</h3>
       <ol className="trace">

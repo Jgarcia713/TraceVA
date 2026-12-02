@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -56,3 +57,16 @@ def test_validation_message_names_the_field(ctx: ToolContext) -> None:
     outcome = execute(ctx, "summarize", '{"view_id": "v", "metrics": ["mean"]}')
     error: Any = outcome.error
     assert "columns" in error["message"]
+
+
+def test_json_string_instead_of_list_gets_a_repair_hint(ctx: ToolContext) -> None:
+    """A real 4B failure: a nested value sent as a string containing JSON. The error says
+    so explicitly; the string is never decoded on the model's behalf."""
+    filters_as_string = json.dumps([{"column": "age", "op": "gt", "value": 40}])
+    raw = json.dumps({"view_id": "v", "filters": filters_as_string})
+    outcome = execute(ctx, "create_view", raw)
+    error: Any = outcome.error
+    assert error["code"] == "INVALID_ARGUMENTS"
+    assert "string containing JSON" in error["message"]
+    plain = execute(ctx, "create_view", '{"view_id": "v", "filters": "age > 40"}')
+    assert "string containing JSON" not in plain.error["message"]  # type: ignore[index]
