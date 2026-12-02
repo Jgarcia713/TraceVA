@@ -58,25 +58,29 @@ def _relation(session: Session, a: AnalysisRun, b: AnalysisRun) -> str:
     return "unrelated"
 
 
-def _view_info(session: Session, view_id: str | None) -> tuple[str | None, str, str]:
-    """(source_id, dataset name, filter label). Views are compared by definition, and a
-    definition includes its dataset: every root view is "all rows", of its own source."""
+def _view_info(session: Session, view_id: str | None) -> tuple[str, str, str]:
+    """(identity, dataset name, filter label). Views are compared by definition: the
+    identity is the source plus the canonical filters as JSON, never the display label
+    (two different list filters can render alike, and every root view is "all rows")."""
     view = session.get(DatasetView, view_id) if view_id else None
     if view is None:
-        return None, "unknown dataset", "unknown view"
+        return "unknown", "unknown dataset", "unknown view"
     source = session.get(DatasetSource, view.source_id)
     name = source.name if source else view.source_id
-    return view.source_id, name, describe_filters(view.canonical_filters_json)
+    identity = json.dumps(
+        [view.source_id, view.canonical_filters_json], sort_keys=True, separators=(",", ":")
+    )
+    return identity, name, describe_filters(view.canonical_filters_json)
 
 
 def _method_signature(session: Session, op: Operation) -> dict[str, Any]:
     args = op.args_json or {}
     signature: dict[str, Any] = {"tool": op.tool_name}
     if "view_id" in args:  # identify views by definition (dataset + filters), not by ID
-        source_id, dataset, label = _view_info(session, args["view_id"])
+        identity, dataset, label = _view_info(session, args["view_id"])
         signature["dataset"] = dataset
         signature["view"] = label
-        signature["source_id"] = source_id
+        signature["view_definition"] = identity  # the identity; "view" is for display
     for key in ("columns", "group_by", "metrics", "filters", "source_id"):
         if key in args:
             signature[key] = args[key]
@@ -113,7 +117,7 @@ def _measures(session: Session, run_id: str) -> dict[str, dict[str, Any]]:
     )
     for evidence in rows:
         result = evidence.result_json
-        source_id, dataset, view = _view_info(session, result.get("view_id"))
+        identity, dataset, view = _view_info(session, result.get("view_id"))
         for group in result.get("groups", []):
             group_label = _group_label(group.get("key", {}))
             for column, summary in group.get("columns", {}).items():
@@ -133,7 +137,7 @@ def _measures(session: Session, run_id: str) -> dict[str, dict[str, Any]]:
                         "n": summary.get("n"),
                         "evidence_id": evidence.id,
                     }
-                    key = json.dumps([source_id, view, group_label, column, metric])
+                    key = json.dumps([identity, group_label, column, metric])
                     out.setdefault(key, measure)
     return out
 

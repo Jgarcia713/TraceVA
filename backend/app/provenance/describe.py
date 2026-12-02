@@ -8,6 +8,7 @@ Descriptions are derived from stored records only; nothing here is model-generat
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
@@ -28,6 +29,33 @@ from app.db.models import (
 from app.provenance.text_checks import explanation_part
 
 MAX_GROUPS_SHOWN = 3
+
+
+@dataclass
+class Prefetch:
+    """Lookups describe() would otherwise run once per node. Records run_graph already
+    loaded (runs, claims, evidence, views) come from the session's identity map anyway."""
+
+    questions: dict[str, str] = field(default_factory=dict)  # run_id -> question text
+    challenge_messages: set[str] = field(default_factory=set)
+
+
+def prefetch(session: Session, run_ids: list[str], user_message_ids: list[str]) -> Prefetch:
+    rows = session.execute(
+        select(ChatMessage.run_id, ChatMessage.content).where(
+            ChatMessage.run_id.in_(run_ids), ChatMessage.role == "user"
+        )
+    ).all()
+    return Prefetch(
+        questions={run_id: content for run_id, content in rows if run_id is not None},
+        challenge_messages=set(
+            session.scalars(
+                select(Revision.challenge_message_id).where(
+                    Revision.challenge_message_id.in_(user_message_ids)
+                )
+            )
+        ),
+    )
 
 
 def short(text: str, limit: int = 90) -> str:
@@ -69,13 +97,20 @@ def result_summary(tool: str, result: dict[str, Any]) -> str:
         groups = result.get("groups", [])
         if not groups:
             return "no rows"
-        column, first = next(iter(groups[0]["columns"].items()))
+        column = next(iter(groups[0]["columns"]))
+        summaries = [g["columns"].get(column, {}) for g in groups]
+        # Decide the measure from all groups, not the first: it may be empty (n = 0).
         metric = next(
-            (m for m in ("mean", "median", "std", "min", "max") if first.get(m) is not None),
+            (
+                m
+                for m in ("mean", "median", "std", "min", "max")
+                if any(s.get(m) is not None for s in summaries)
+            ),
             None,
         )
-        if metric is None and first.get("proportions"):
-            top = first["proportions"][0]["value"]
+        top_holder = next((s for s in summaries if s.get("proportions")), None)
+        if metric is None and top_holder is not None:
+            top = top_holder["proportions"][0]["value"]
 
             def share(summary: dict[str, Any]) -> str:
                 hit = next((p for p in summary.get("proportions") or [] if p["value"] == top), None)
@@ -90,7 +125,15 @@ def result_summary(tool: str, result: dict[str, Any]) -> str:
             values = [(g, share(g["columns"][column])) for g in groups]
         elif metric is not None:
             head = f"{metric} {column}"
-            values = [(g, _num(g["columns"][column].get(metric))) for g in groups]
+            values = [
+                (
+                    g,
+                    "n/a"
+                    if g["columns"][column].get(metric) is None
+                    else _num(g["columns"][column][metric]),
+                )
+                for g in groups
+            ]
         else:
             return f"{len(groups)} group(s)"
         if len(groups) == 1 and not groups[0]["key"]:
@@ -112,16 +155,24 @@ def result_summary(tool: str, result: dict[str, Any]) -> str:
 
 
 def describe(
-    session: Session, node_type: str, node_id: str, data: dict[str, Any], snapshot: bool
+    session: Session,
+    node_type: str,
+    node_id: str,
+    data: dict[str, Any],
+    snapshot: bool,
+    pre: Prefetch | None = None,
 ) -> tuple[str, str]:
-    """(label, subtitle) for one graph node."""
+    """(label, subtitle) for one graph node. `pre` avoids per-node queries."""
     if node_type == "run":
         run = session.get(AnalysisRun, node_id)
-        question = session.scalar(
-            select(ChatMessage.content).where(
-                ChatMessage.run_id == node_id, ChatMessage.role == "user"
+        if pre is not None:
+            question = pre.questions.get(node_id)
+        else:
+            question = session.scalar(
+                select(ChatMessage.content).where(
+                    ChatMessage.run_id == node_id, ChatMessage.role == "user"
+                )
             )
-        )
         role = data.get("role")
         label = {"parent": "Earlier run", "child": "Challenge branch"}.get(
             role or "", "Challenge run" if run and run.parent_run_id else "Run"
@@ -134,9 +185,12 @@ def describe(
         text = message.content if message else ""
         if node_type == "assistant_message":
             return "Answer (explanation not verified)", short(explanation_part(text))
-        is_challenge = session.scalar(
-            select(Revision.id).where(Revision.challenge_message_id == node_id)
-        )
+        if pre is not None:
+            is_challenge = node_id in pre.challenge_messages
+        else:
+            is_challenge = bool(
+                session.scalar(select(Revision.id).where(Revision.challenge_message_id == node_id))
+            )
         return ("Challenge" if is_challenge else "Question"), short(text)
     if node_type == "operation":
         tool = data.get("tool", "")

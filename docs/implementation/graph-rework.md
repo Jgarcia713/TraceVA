@@ -50,10 +50,25 @@ M4 added branches, verdicts, and revisions, which made the graph denser still.
 - **Focus persistence:** the focused claim's highlight survives switching runs and scrubbing the timeline. Focus is derived during render instead of being cleared while the node is absent.
 - **Keyboard:** Enter or Space on a focused node opens its details. React Flow only selects the node internally, so the key is routed to the same handler as a click.
 - **Nodes are not draggable:** positions come from the layout, and the previous `nodesDraggable` setting had no effect anyway.
-- **Description accuracy:** a share cut by the size cap, or in an empty group, shows "n/a", not "0%". "+N more" counts groups cut by the summarize cap. Small values keep their significant digits (0.004, not 0). List filter values are formatted like the frontend ("workclass in A, B").
+- **Description accuracy:** a share cut by the size cap, or in an empty group, shows "n/a", not "0%". "+N more" counts groups cut by the summarize cap. Small values keep their significant digits (0.004, not 0). List filter values are formatted like the frontend (now `workclass in [A, B]`; see the second review).
 - **Legend:** lists only kinds on the canvas; messages are one entry with their own colour.
 - **Efficiency:** only nodes kept by a snapshot are described. Placeholder labels set while building nodes are overwritten; they remain in `graph.py` as fallbacks.
 - **Verified:** 219 backend tests. Browser: hovering keeps the viewport, Enter on a tool-call node opens its details, and the claim highlight persists after switching to the original run; no console errors.
+
+## Second code review (2026-12-01): 7 findings, all fixed
+- **Compare identity no longer depends on a display string.** Two different list filters could render to the same label, so their measures were paired as "the same". A view's identity is now its source plus the canonical filter JSON. The label stays display-only and is carried as `view` beside `view_definition`. Regression test: `test_compare_identity_is_the_definition_not_the_label`.
+- **List filters display as `w in [A, B]`** on both the backend and the frontend. The earlier comment claiming they already matched was wrong.
+- **Evidence subtitles choose the measure across all groups.** An empty first group (n = 0) no longer hides the mean of the others, and a missing value shows "n/a".
+- **Prefetch of run questions and challenge-message IDs** in `describe.py`, replacing per-node lookups. Measured on a real challenge graph, the query count was 26 both with and without prefetch, because the other records were already in the session's identity map. The change is kept for larger graphs, but it gave no measurable saving here.
+- **Re-selecting the same claim re-focuses the graph.** App bumps a `claimFocusNonce` on every claim selection, and the focus effect depends on it.
+- **Clicking a claim node keeps the timeline snapshot.** Only selections from the chat or the inspector return to the live view.
+- **Live polls no longer remount or re-frame against the user.** The ReactFlow key no longer includes the node count. Node-count growth re-fits only until the user pans or zooms (`onMoveStart` with an event), and the flag resets on a new run or a new focus.
+- **Verified:** 221 backend tests, ruff, mypy; `tsc` and `vite build`. Browser (scripted model, real API):
+  - zooming during a live run kept the viewport as the graph grew from 10 to 12 nodes
+  - an untouched run re-fit on every growth step
+  - claim, then Dataset node, then the same claim card returned focus to the claim
+  - clicking the claim node at event 24 of 25 kept the snapshot
+  - no console errors
 
 ## Known limitations
 - Evidence cited from an ancestor run appears without that run's operations, so its lineage stops at the evidence node, which is labelled "earlier run".

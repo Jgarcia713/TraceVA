@@ -99,4 +99,22 @@ def test_review_regressions() -> None:
         "0",
         "42.43",
     )
-    assert describe_filters([{"column": "w", "op": "in", "value": ["A", "B"]}]) == "w in A, B"
+    assert describe_filters([{"column": "w", "op": "in", "value": ["A", "B"]}]) == "w in [A, B]"
+
+
+def test_measure_is_chosen_across_groups() -> None:
+    """The first group may be empty (n = 0); missing values show as n/a, never None."""
+    empty = {"key": {"sex": "Male"}, "n_rows": 0, "columns": {"h": {"n": 0, "n_missing": 0}}}
+    full = _group({"sex": "Female"}, "h", mean=36.41)
+    assert (
+        result_summary("summarize", {"groups": [empty, full]}) == "mean h: Male n/a, Female 36.41"
+    )
+    no_props = {
+        "key": {"g": "a"},
+        "n_rows": 0,
+        "columns": {"c": {"n": 0, "n_missing": 0, "proportions": []}},
+    }
+    props = _group({"g": "b"}, "c", proportions=[{"value": "x", "count": 3, "proportion": 1.0}])
+    assert (
+        result_summary("summarize", {"groups": [no_props, props]}) == "share c = x: a n/a, b 100.0%"
+    )

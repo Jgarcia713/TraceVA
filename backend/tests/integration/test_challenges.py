@@ -990,3 +990,39 @@ def test_rationale_quoting_the_challenged_claim_is_not_flagged(
         assert run is not None
         answer_out = run_detail(db, run).answer
     assert answer_out is not None and answer_out.unverified_numbers == ["99"]
+
+
+def test_compare_identity_is_the_definition_not_the_label(
+    session_factory: sessionmaker[Session], settings: Settings, sample_ids: dict[str, str]
+) -> None:
+    """Two different `in` filters can render alike ("w in [A, B]"); compare must still
+    treat them as different views (review finding)."""
+    from app.db.models import DatasetView as DV
+    from app.provenance.compare import _view_info
+
+    with session_factory.begin() as db:
+        source_id = db.get(DV, sample_ids["view_id"]).source_id  # type: ignore[union-attr]
+        one = DV(
+            source_id=source_id,
+            parent_view_id=sample_ids["view_id"],
+            canonical_filters_json=[{"column": "w", "op": "in", "value": ["A, B"]}],
+            columns_json=[],
+            null_policy="x",
+            row_count=0,
+            definition_sha256="1" * 64,
+        )
+        two = DV(
+            source_id=source_id,
+            parent_view_id=sample_ids["view_id"],
+            canonical_filters_json=[{"column": "w", "op": "in", "value": ["A", "B"]}],
+            columns_json=[],
+            null_policy="x",
+            row_count=0,
+            definition_sha256="2" * 64,
+        )
+        db.add_all([one, two])
+        db.flush()
+        id1, _, label1 = _view_info(db, one.id)
+        id2, _, label2 = _view_info(db, two.id)
+    assert label1 == label2  # the display strings collide...
+    assert id1 != id2  # ...but the identities do not

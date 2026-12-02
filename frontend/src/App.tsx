@@ -36,6 +36,8 @@ export function App() {
   const [charts, setCharts] = useState<ChartSpec[] | null>(null);
   const [comparison, setComparison] = useState<RunComparison | null>(null);
   const [graphExpanded, setGraphExpanded] = useState(false);
+  // Bumped on every claim selection, so re-selecting the same claim re-focuses the graph.
+  const [claimFocusNonce, setClaimFocusNonce] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Single polite live region for meaningful completions (not "loading" states).
   const [announcement, setAnnouncement] = useState("");
@@ -195,10 +197,11 @@ export function App() {
     }
   };
 
-  const selectClaim = (runId: string, claimId: string) => {
+  const selectClaim = (runId: string, claimId: string, keepSnapshot = false) => {
     setSelectedRunId(runId);
     setSelectedClaimId(claimId);
-    setAtSequence(null);
+    setClaimFocusNonce((n) => n + 1);
+    if (!keepSnapshot) setAtSequence(null); // inspecting a node in a snapshot keeps it
   };
 
   const loadRun = useCallback(async (runId: string) => {
@@ -323,6 +326,7 @@ export function App() {
           sequenceRange={sequenceRange}
           atSequence={atSequence}
           onSequence={setAtSequence}
+          claimFocusNonce={claimFocusNonce}
           onOpenRun={(id) => selectRun(id)}
           expanded={graphExpanded}
           onToggleExpanded={() => setGraphExpanded((v) => !v)}
@@ -334,7 +338,7 @@ export function App() {
             if (type === "claim" && selectedRunId) {
               const owner = graph?.nodes.find((n) => n.id === id)?.data.run_id;
               if (typeof owner === "string" && owner !== selectedRunId) selectRun(owner, id);
-              else selectClaim(selectedRunId, id);
+              else selectClaim(selectedRunId, id, true);
             }
           }}
         />

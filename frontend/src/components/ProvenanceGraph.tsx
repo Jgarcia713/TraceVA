@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dagre from "@dagrejs/dagre";
 import {
   Background,
@@ -127,6 +127,8 @@ const NODE_TYPES = { prov: ProvNode };
 interface Props {
   graph: GraphOut | null;
   selectedClaimId: string | null;
+  /** Changes on every claim selection, including re-selecting the same claim. */
+  claimFocusNonce: number;
   sequenceRange: [number, number] | null;
   atSequence: number | null;
   onSequence: (seq: number | null) => void;
@@ -140,6 +142,7 @@ interface Props {
 export function ProvenanceGraph({
   graph,
   selectedClaimId,
+  claimFocusNonce,
   sequenceRange,
   atSequence,
   onSequence,
@@ -157,7 +160,8 @@ export function ProvenanceGraph({
   const ids = { caveats: useId(), messages: useId() };
 
   // A newly selected claim (from chat or inspector) becomes the focus.
-  useEffect(() => setFocusId(selectedClaimId), [selectedClaimId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the nonce is the trigger
+  useEffect(() => setFocusId(selectedClaimId), [selectedClaimId, claimFocusNonce]);
 
   // Focus is kept even while it is absent (another run's graph still showing, or an
   // earlier snapshot) and takes effect again once the node exists.
@@ -209,7 +213,7 @@ export function ProvenanceGraph({
 
   // Frame the focused node's lineage (usually a readable horizontal chain) rather than the
   // whole graph; the Controls' fit button still shows everything. Keyed on a stable string
-  // so hovering or a live-run poll never re-frames (and never undoes the user's pan/zoom).
+  // so hovering never re-frames; live-run growth is handled separately below.
   const focusKey = useMemo(() => {
     if (!focusSet || !visible) return "";
     const shown = new Set(visible.nodes.map((n) => n.id));
@@ -225,6 +229,23 @@ export function ProvenanceGraph({
     const timer = window.setTimeout(() => void flow.fitView({ ...fitOptions, duration: reduce ? 0 : 300 }), 60);
     return () => window.clearTimeout(timer);
   }, [flow, focusKey, fitOptions]);
+
+  // A live run adds nodes: keep them in view, but only until the user pans or zooms.
+  const userMoved = useRef(false);
+  useEffect(() => {
+    userMoved.current = false; // a new run or a new focus is a fresh view
+  }, [graph?.run_id, focusKey]);
+  const nodeCount = nodes.length;
+  const lastCount = useRef(0);
+  useEffect(() => {
+    const grew = nodeCount > lastCount.current && lastCount.current > 0;
+    lastCount.current = nodeCount;
+    // Only growth re-fits: the first fit comes from mounting and from the focus effect.
+    if (!flow || !grew || userMoved.current) return;
+    const timer = window.setTimeout(() => void flow.fitView(fitOptions), 60);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- growth is the trigger here
+  }, [flow, nodeCount]);
 
   const selectNode = (id: string) => {
     const type = graph?.nodes.find((n) => n.id === id)?.type ?? "";
@@ -292,7 +313,7 @@ export function ProvenanceGraph({
         {graph ? (
           <ReactFlow
             // Remount when the graph or the panel size changes, so the initial fit is right.
-            key={`${graph.run_id}:${nodes.length}:${show.assumption}:${show.message}:${expanded}`}
+            key={`${graph.run_id}:${show.assumption}:${show.message}:${expanded}`}
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
@@ -307,6 +328,9 @@ export function ProvenanceGraph({
             onEdgeMouseEnter={(_, edge) => setHoverEdge(edge.id)}
             onEdgeMouseLeave={() => setHoverEdge(null)}
             onInit={setFlow}
+            onMoveStart={(event) => {
+              if (event) userMoved.current = true; // user pan/zoom (programmatic fits have no event)
+            }}
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={18} size={1} />

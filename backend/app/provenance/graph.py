@@ -47,7 +47,7 @@ from app.db.models import (
     RevisionVerdict,
     TimelineEvent,
 )
-from app.provenance.describe import describe
+from app.provenance.describe import describe, prefetch
 
 BACKEND = "backend_verified"
 
@@ -327,9 +327,14 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
     }
     # Descriptions are owned by the backend (app/provenance/describe.py); the labels given
     # while building nodes are placeholders. Only nodes the snapshot keeps are described.
+    pre = prefetch(
+        session,
+        [n.id for n in kept.values() if n.type == "run"],
+        [n.id for n in kept.values() if n.type == "user_message"],
+    )
     for node in kept.values():
         node.label, node.subtitle = describe(
-            session, node.type, node.id, node.data, snapshot=at_sequence is not None
+            session, node.type, node.id, node.data, snapshot=at_sequence is not None, pre=pre
         )
     kept_edges = sorted(
         (e for e in edges if e.source in kept and e.target in kept),
