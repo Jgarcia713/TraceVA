@@ -692,3 +692,150 @@ def test_challenge_http_errors(
         ).status_code
         == 404
     )
+
+
+# --- review regressions -------------------------------------------------------------------
+
+
+def test_compare_keeps_datasets_apart(
+    session_factory: sessionmaker[Session], settings: Settings, sample_ids: dict[str, str]
+) -> None:
+    """Every dataset's root view is 'all rows'; measures of different datasets must not
+    be merged into one key (review finding)."""
+    import dataclasses
+
+    from app.analysis.registry import DATASETS, register_dataset, root_view_id
+    from tests.reference import FIXTURES_DIR
+
+    with session_factory.begin() as db:
+        copy = dataclasses.replace(DATASETS["adult_sample"], name="adult_sample_copy")
+        other = register_dataset(db, copy.name, FIXTURES_DIR, spec=copy)
+        other_view = root_view_id(db, other.id)
+
+    def mean_age(view_id: str) -> list[ScriptStep]:
+        return [
+            calls(
+                tool_call(
+                    "summarize", {"view_id": view_id, "columns": ["age"], "metrics": ["mean"]}
+                )
+            ),
+            calls(tool_call("submit_answer", {"explanation": "x"})),
+        ]
+
+    a = agent(session_factory, settings, mean_age(sample_ids["view_id"]))[0].ask("A")
+    b = agent(session_factory, settings, mean_age(other_view))[0].ask("B")
+    with session_factory() as db:
+        cmp = compare_runs(db, a.run_id, b.run_id)
+    assert cmp["measures"]["unchanged_count"] == 0 and cmp["measures"]["changed"] == []
+    assert [m["dataset"] for m in cmp["measures"]["only_a"]] == ["adult_sample"]
+    assert [m["dataset"] for m in cmp["measures"]["only_b"]] == ["adult_sample_copy"]
+    assert cmp["methods"]["shared"] == []
+
+
+def test_any_orchestrator_can_execute_a_started_challenge(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    (target,) = original.claim_ids
+    starter, _ = agent(session_factory, settings, [])
+    pending = starter.start_challenge(original.run_id, target, "Outliers?")
+    executor, llm = agent(session_factory, settings, [confirm_citing_parent()])
+    result = executor.run(pending)
+    assert result.status == RunStatus.COMPLETED
+    assert "The user challenges" in brief(llm.requests[0])  # the challenge brief was used
+    with session_factory() as db:
+        assert db.scalars(select(RevisionVerdict)).one().kind == "confirms"
+
+
+def test_revision_of_target_must_match_the_verdict(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    (target,) = original.claim_ids
+
+    def answer(kind: str) -> ScriptStep:
+        return lambda m: calls(
+            tool_call(
+                "submit_answer",
+                {
+                    "explanation": "x",
+                    "claims": [
+                        {
+                            "text": "t",
+                            "evidence_ids": [parent_ev(m)],
+                            "revises_claim_id": target,
+                            "revision_kind": kind,
+                        }
+                    ],
+                    "verdict_kind": "confirms",
+                    "verdict_rationale": "r",
+                },
+            )
+        )
+
+    child, llm = challenge(
+        session_factory, settings, original, target, [answer("contradicts"), answer("confirms")]
+    )
+    error = payloads(llm.requests[1])[-1]["error"]
+    assert error["code"] == "INVALID_REVISION" and error["details"]["revision_kinds"] == [
+        "contradicts"
+    ]
+    assert child.status == RunStatus.COMPLETED
+
+
+def test_revises_link_names_the_owning_run(
+    session_factory: sessionmaker[Session], settings: Settings, original: RunResult
+) -> None:
+    from app.api.views import run_detail
+
+    (target,) = original.claim_ids
+    child, _ = challenge(session_factory, settings, original, target, [confirm_citing_parent()])
+    with session_factory() as db:
+        (child_claim,) = db.scalars(select(Claim.id).where(Claim.run_id == child.run_id)).all()
+    answer = calls(
+        tool_call(
+            "submit_answer",
+            {
+                "explanation": "x",
+                "claims": [
+                    {
+                        "text": "Restated.",
+                        "evidence_ids": [],
+                        "revises_claim_id": target,
+                        "revision_kind": "refines",
+                    }
+                ],
+                "verdict_kind": "refines",
+                "verdict_rationale": "r",
+            },
+        )
+    )
+
+    def fixed(m):
+        return calls(
+            tool_call(
+                "submit_answer",
+                {
+                    "explanation": "x",
+                    "claims": [
+                        {
+                            "text": "Restated.",
+                            "evidence_ids": [parent_ev(m)],
+                            "revises_claim_id": target,
+                            "revision_kind": "refines",
+                        }
+                    ],
+                    "verdict_kind": "refines",
+                    "verdict_rationale": "r",
+                },
+            )
+        )
+
+    grandchild, _ = challenge(
+        session_factory, settings, child.run_id, child_claim, [answer, fixed], "Again?"
+    )
+    assert grandchild.status == RunStatus.COMPLETED
+    with session_factory() as db:
+        run = db.get(AnalysisRun, grandchild.run_id)
+        assert run is not None
+        (claim,) = run_detail(db, run).claims
+    # The revised claim belongs to the grandparent run, not the direct parent.
+    assert [(r.claim_id, r.run_id) for r in claim.revises] == [(target, original.run_id)]

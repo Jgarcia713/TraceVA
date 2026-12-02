@@ -69,7 +69,7 @@ export function ClaimInspector({
             {claim.revises.map((r) => (
               <span key={r.claim_id} className="hint">
                 Revision of an earlier claim ({r.kind}, stated by the agent){" "}
-                <button type="button" className="link" onClick={() => parent && onSelectRun(parent.id, r.claim_id)}>
+                <button type="button" className="link" onClick={() => onSelectRun(r.run_id, r.claim_id)}>
                   view earlier claim
                 </button>
               </span>

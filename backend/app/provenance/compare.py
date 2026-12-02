@@ -22,6 +22,7 @@ from app.db.models import (
     ChatMessage,
     Claim,
     ClaimRevision,
+    DatasetSource,
     DatasetView,
     Evidence,
     Operation,
@@ -57,16 +58,25 @@ def _relation(session: Session, a: AnalysisRun, b: AnalysisRun) -> str:
     return "unrelated"
 
 
-def _view_label(session: Session, view_id: str | None) -> str:
+def _view_info(session: Session, view_id: str | None) -> tuple[str | None, str, str]:
+    """(source_id, dataset name, filter label). Views are compared by definition, and a
+    definition includes its dataset: every root view is "all rows", of its own source."""
     view = session.get(DatasetView, view_id) if view_id else None
-    return describe_filters(view.canonical_filters_json) if view else "unknown view"
+    if view is None:
+        return None, "unknown dataset", "unknown view"
+    source = session.get(DatasetSource, view.source_id)
+    name = source.name if source else view.source_id
+    return view.source_id, name, describe_filters(view.canonical_filters_json)
 
 
 def _method_signature(session: Session, op: Operation) -> dict[str, Any]:
     args = op.args_json or {}
     signature: dict[str, Any] = {"tool": op.tool_name}
-    if "view_id" in args:  # identify views by definition, not by ID
-        signature["view"] = _view_label(session, args["view_id"])
+    if "view_id" in args:  # identify views by definition (dataset + filters), not by ID
+        source_id, dataset, label = _view_info(session, args["view_id"])
+        signature["dataset"] = dataset
+        signature["view"] = label
+        signature["source_id"] = source_id
     for key in ("columns", "group_by", "metrics", "filters", "source_id"):
         if key in args:
             signature[key] = args[key]
@@ -103,7 +113,7 @@ def _measures(session: Session, run_id: str) -> dict[str, dict[str, Any]]:
     )
     for evidence in rows:
         result = evidence.result_json
-        view = _view_label(session, result.get("view_id"))
+        source_id, dataset, view = _view_info(session, result.get("view_id"))
         for group in result.get("groups", []):
             group_label = _group_label(group.get("key", {}))
             for column, summary in group.get("columns", {}).items():
@@ -114,6 +124,7 @@ def _measures(session: Session, run_id: str) -> dict[str, dict[str, Any]]:
                     entries.append((f"share of {share['value']}", share["proportion"]))
                 for metric, value in entries:
                     measure = {
+                        "dataset": dataset,
                         "view": view,
                         "group": group_label,
                         "column": column,
@@ -122,7 +133,7 @@ def _measures(session: Session, run_id: str) -> dict[str, dict[str, Any]]:
                         "n": summary.get("n"),
                         "evidence_id": evidence.id,
                     }
-                    key = json.dumps([view, group_label, column, metric])
+                    key = json.dumps([source_id, view, group_label, column, metric])
                     out.setdefault(key, measure)
     return out
 

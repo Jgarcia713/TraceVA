@@ -40,5 +40,15 @@ The research question asks how users can **challenge and refine** agent conclusi
 - Demo replay cannot replay a challenge whose text is not in the catalog (422 `DEMO_UNKNOWN_QUESTION`); extending the catalog is Phase 5 work.
 
 ## Verification
-- `tests/integration/test_challenges.py`: branch creation with the parent snapshot unchanged (brief §10D), confirm via parent evidence, weaken with new evidence and a `REVISES` link, required verdict, sibling evidence rejected, chained challenge citing a grandparent, revision targets validated, error paths, a deterministic compare, and the HTTP flow (204 tests in total).
+- `tests/integration/test_challenges.py`: branch creation with the parent snapshot unchanged (brief §10D), confirm via parent evidence, weaken with new evidence and a `REVISES` link, required verdict, sibling evidence rejected, chained challenge citing a grandparent, revision targets validated, error paths, a deterministic compare, and the HTTP flow (209 backend tests in total after the review fixes below).
 - Mutation checks, each caught by the intended test: sibling evidence made citable, the parent claim modified by a challenge, revision targets not validated, and lineage traced in the claim's run only.
+
+## Implementation notes (as built, 2026-12-01)
+- **The verdict is two flat fields**, `verdict_kind` and `verdict_rationale`, not the nested `verdict` object named in decision 1. In a real run, qwen3.5:4b sent the nested object as a JSON-encoded string and could not repair it from the generic error. The decision itself (a required, agent-proposed verdict) is unchanged. Validation errors now also name that specific mistake for every tool, without decoding the value on the model's behalf.
+- **Code review of the M4 branch: 6 findings, all fixed with regression tests.**
+  - Compare keys views by dataset as well as filters; previously every dataset's root view was "all rows" and measures of different datasets merged.
+  - `revises` links carry the owning `run_id`, so the UI opens the right ancestor.
+  - `run()` takes the challenge and event context from the `PendingRun`, so any orchestrator instance can execute it.
+  - A claim that revises the challenged claim must use the same kind as the verdict (`INVALID_REVISION`), so the record cannot hold contradictory agent-stated relations.
+  - The parent run's branch list is refreshed after a challenge starts and after it ends.
+  - This note replaces the nested-verdict wording.

@@ -102,10 +102,12 @@ export function App() {
         }
         setActiveRunId(null);
         if (run.branch) {
+          // Not tied to this poll's lifetime: clearing activeRunId ends the effect before
+          // the refreshed parent arrives, and its children list must still update.
           const parentId = run.branch.parent_run_id;
           api
             .run(parentId)
-            .then((parent) => !cancelled && setRuns((r) => ({ ...r, [parent.id]: parent })))
+            .then((parent) => setRuns((r) => ({ ...r, [parent.id]: parent })))
             .catch(() => undefined);
         }
         setAnnouncement(
@@ -212,8 +214,10 @@ export function App() {
     const known = runs[runId];
     const pick = (run: RunDetail) =>
       setSelectedClaimId(claimId && run.claims.some((c) => c.id === claimId) ? claimId : run.claims[0]?.id ?? null);
-    if (known) pick(known);
-    else
+    if (known) {
+      pick(known);
+      void loadRun(runId).catch(() => undefined); // refresh: cached data may be stale
+    } else
       loadRun(runId)
         .then(pick)
         .catch((e) => setError(`Could not load run (${errorMessage(e)}).`));
@@ -233,11 +237,14 @@ export function App() {
     } catch (e) {
       throw new Error(errorMessage(e)); // shown next to the form
     }
+    const parentId = selectedRunId;
     setComparison(null);
     setSelectedRunId(runId);
     setSelectedClaimId(null);
     setAtSequence(null);
     setActiveRunId(runId);
+    // The parent now has a running child branch: refresh it so its list is not stale.
+    void loadRun(parentId).catch(() => undefined);
     try {
       await refreshMessages(conversationId);
     } catch (e) {

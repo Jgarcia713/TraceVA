@@ -349,6 +349,11 @@ class AgentOrchestrator:
     def run(self, pending: PendingRun) -> RunResult:
         """Execute a started run. Never raises; always ends completed or failed."""
         run_id, conversation_id = pending.run_id, pending.conversation_id
+        # Everything run() needs comes from the PendingRun, so any orchestrator instance
+        # can execute it (not only the one that started it).
+        self._runs.setdefault(run_id, (conversation_id, pending.question_message_id))
+        if pending.challenge is not None:
+            self._challenges.setdefault(run_id, pending.challenge)
         started = self._clock()  # budgets start here, not while queued
         usage = _Usage()
         try:
@@ -794,6 +799,21 @@ class AgentOrchestrator:
                         ToolErrorCode.INVALID_REVISION,
                         "revises_claim_id must name a claim of the earlier analysis",
                         {"unknown_claim_ids": bad, "valid_claim_ids": sorted(revisable)},
+                    )
+                # A claim revising the challenged claim must agree with the verdict on it;
+                # otherwise the record would hold two contradictory agent-stated relations.
+                clash = [
+                    str(c.revision_kind)
+                    for c in answer.claims
+                    if c.revises_claim_id == challenge.target_claim_id
+                    and c.revision_kind != answer.verdict_kind
+                ]
+                if clash:
+                    return _error(
+                        ToolErrorCode.INVALID_REVISION,
+                        "a claim revising the challenged claim must use the same kind as "
+                        "verdict_kind",
+                        {"verdict_kind": str(answer.verdict_kind), "revision_kinds": clash},
                     )
 
             claim_ids: list[str] = []

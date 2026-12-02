@@ -36,5 +36,16 @@ A user can challenge any claim of a completed run. The challenge creates a child
   - the parent lists the child
   - compare shows the new median analysis, the new measures, and the new assumption
   - the child graph has all new edge types with the expected origins
-- **Not yet done:** a visual browser walkthrough. The Chrome extension stopped responding even on a plain JSON page, so the session could not verify the UI visually.
+- **Browser walkthrough (Chrome automation, scripted model, real API):**
+  - ask; challenge with an empty field (native message, `:user-invalid` styling, `aria-invalid="true"`, error linked through `aria-describedby`, focus moved to the field, all cleared on typing); a real challenge
+  - branch banner and verdict; the original run listing the completed branch
+  - comparison tables (captions, focusable labelled regions)
+  - "view earlier claim" navigation; the live-region announcement of the verdict
+  - no console errors
+
+  Two bugs found and fixed:
+  1. `aria-invalid` was synced before `:user-invalid` updated after a failed submit; it is now synced on the native `invalid` event.
+  2. The parent's branch list stayed "running · no verdict yet" after the branch completed. The refresh was tied to the poll effect, which had already ended. It is now independent of the poll, and `selectRun` refreshes cached runs.
+- **Code review:** 6 findings, all fixed (see ADR-006, Implementation notes). 209 backend tests.
+- **Phase 2 polish noted:** the comparison prints raw operator names (`ne`) in `create_view` rows, while view labels use symbols (`≠`).
 - **Environment note:** on this Windows machine, `http://localhost:8000` adds about 2.4 s per request (an IPv6 attempt before falling back to IPv4), compared with 0.25 s for `127.0.0.1`. The Vite proxy already targets `127.0.0.1`; scripts and tests should too.

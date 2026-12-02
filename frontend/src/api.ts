@@ -70,7 +70,7 @@ export interface ClaimOut {
   evidence_ids: string[];
   citation_origin: "agent_proposed";
   assumptions: { stated: AssumptionOut[]; derived: AssumptionOut[] };
-  revises: { claim_id: string; kind: RevisionKind; origin: "agent_proposed" }[];
+  revises: { claim_id: string; run_id: string; kind: RevisionKind; origin: "agent_proposed" }[];
 }
 
 export interface OperationOut {

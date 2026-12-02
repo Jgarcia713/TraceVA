@@ -107,6 +107,7 @@ RevisionKindOut = Literal["confirms", "refines", "weakens", "contradicts", "inco
 
 class RevisesOut(BaseModel):
     claim_id: str  # the earlier claim
+    run_id: str  # the run that owns it (a parent or a further ancestor)
     kind: RevisionKindOut
     origin: Literal["agent_proposed"]
 

@@ -192,6 +192,7 @@ def add_branch_info(session: Session, detail: RunDetail) -> RunDetail:
         claim.revises = [
             RevisesOut(
                 claim_id=r.revised_claim_id,
+                run_id=session.get(Claim, r.revised_claim_id).run_id,  # type: ignore[union-attr]
                 kind=r.kind,  # type: ignore[arg-type]
                 origin=r.origin,  # type: ignore[arg-type]
             )

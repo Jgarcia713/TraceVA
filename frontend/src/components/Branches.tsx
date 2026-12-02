@@ -95,8 +95,7 @@ export function ChallengeForm({
     const text = el.value.trim();
     if (!text) {
       el.value = "";
-      el.reportValidity(); // native message + focus on the empty field
-      syncInvalid();
+      el.reportValidity(); // native message + focus; the 'invalid' event syncs ARIA
       return;
     }
     setPending(true); // disabled only after a valid submit, to prevent double posts
@@ -128,6 +127,8 @@ export function ChallengeForm({
         aria-describedby={hintId}
         onBlur={syncInvalid}
         onInput={syncInvalid}
+        // :user-invalid updates after the failed submit; sync on the next frame.
+        onInvalid={() => requestAnimationFrame(syncInvalid)}
         placeholder="e.g. Could outliers drive this? Do the medians agree?"
       />
       <p id={errorId} className="field-error">
