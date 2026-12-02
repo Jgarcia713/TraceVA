@@ -45,6 +45,16 @@ M4 added branches, verdicts, and revisions, which made the graph denser still.
 
   Two layout bugs found and fixed during this walkthrough: the initial fit ran before nodes were measured, and expanding the panel did not refit.
 
+## Code review (2026-12-01): 10 findings, all fixed
+- **Viewport stability:** the lineage fit is keyed on a stable string of node IDs, so hovering an edge or a live-run poll no longer re-frames the view and undoes the user's pan or zoom. Layout moved into its own memo, so hovering does not recompute it.
+- **Focus persistence:** the focused claim's highlight survives switching runs and scrubbing the timeline. Focus is derived during render instead of being cleared while the node is absent.
+- **Keyboard:** Enter or Space on a focused node opens its details. React Flow only selects the node internally, so the key is routed to the same handler as a click.
+- **Nodes are not draggable:** positions come from the layout, and the previous `nodesDraggable` setting had no effect anyway.
+- **Description accuracy:** a share cut by the size cap, or in an empty group, shows "n/a", not "0%". "+N more" counts groups cut by the summarize cap. Small values keep their significant digits (0.004, not 0). List filter values are formatted like the frontend ("workclass in A, B").
+- **Legend:** lists only kinds on the canvas; messages are one entry with their own colour.
+- **Efficiency:** only nodes kept by a snapshot are described. Placeholder labels set while building nodes are overwritten; they remain in `graph.py` as fallbacks.
+- **Verified:** 219 backend tests. Browser: hovering keeps the viewport, Enter on a tool-call node opens its details, and the claim highlight persists after switching to the original run; no console errors.
+
 ## Known limitations
 - Evidence cited from an ancestor run appears without that run's operations, so its lineage stops at the evidence node, which is labelled "earlier run".
 - With many nodes, the full overview is still small at the default panel width; the lineage fit and "Expand graph" are the intended reading modes.

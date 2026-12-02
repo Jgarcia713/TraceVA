@@ -37,6 +37,8 @@ def short(text: str, limit: int = 90) -> str:
 
 def _num(value: Any) -> str:
     if isinstance(value, float):
+        if value != 0 and abs(value) < 1:  # keep significant digits (0.004, not "0")
+            return f"{value:.3g}"
         return f"{value:,.2f}".rstrip("0").rstrip(".") if abs(value) < 1e6 else f"{value:,.0f}"
     if isinstance(value, int):
         return f"{value:,}"
@@ -77,7 +79,12 @@ def result_summary(tool: str, result: dict[str, Any]) -> str:
 
             def share(summary: dict[str, Any]) -> str:
                 hit = next((p for p in summary.get("proportions") or [] if p["value"] == top), None)
-                return f"{hit['proportion'] * 100:.1f}%" if hit else "0%"
+                if hit:
+                    return f"{hit['proportion'] * 100:.1f}%"
+                # Absent is 0% only if nothing was cut by the size cap and n > 0.
+                if summary.get("n", 0) == 0 or (summary.get("other_count") or 0) > 0:
+                    return "n/a"
+                return "0%"
 
             head = f"share {column} = {top}"
             values = [(g, share(g["columns"][column])) for g in groups]
@@ -90,7 +97,7 @@ def result_summary(tool: str, result: dict[str, Any]) -> str:
             n = groups[0]["columns"][column].get("n")
             return f"{head} = {values[0][1]} (n = {_num(n)})"
         shown = ", ".join(f"{_group_name(g['key'])} {v}" for g, v in values[:MAX_GROUPS_SHOWN])
-        more = len(groups) - MAX_GROUPS_SHOWN
+        more = int(result.get("total_groups", len(groups))) - MAX_GROUPS_SHOWN
         return f"{head}: {shown}" + (f" (+{more} more)" if more > 0 else "")
     if tool == "create_view":
         text = f"{_num(result.get('row_count'))} of {_num(result.get('base_row_count'))} rows"

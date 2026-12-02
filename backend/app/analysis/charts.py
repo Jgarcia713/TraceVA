@@ -186,6 +186,8 @@ def describe_filters(filters: list[dict[str, Any]]) -> str:
     parts = []
     for f in filters:
         value = f.get("value")
+        if isinstance(value, list):  # match the frontend: "workclass in Private, Self-emp"
+            value = ", ".join(map(str, value))
         shown = "" if value is None else f" {value}"
         parts.append(f"{f['column']} {_OP_SYMBOLS.get(f['op'], f['op'])}{shown}")
     return ", ".join(parts)

@@ -68,3 +68,35 @@ def test_view_and_inspect_results() -> None:
     assert (
         result_summary("inspect_dataset", inspect) == "50 rows · 2 columns · 1 with missing values"
     )
+
+
+def test_review_regressions() -> None:
+    from app.analysis.charts import describe_filters
+    from app.provenance.describe import _num
+
+    # A share cut by the size cap (other_count > 0) or of an empty group is unknown, not 0%.
+    capped = {
+        "total_groups": 2,
+        "groups": [
+            _group(
+                {"sex": "Male"}, "c", proportions=[{"value": "a", "count": 7, "proportion": 0.7}]
+            ),
+            _group(
+                {"sex": "Female"},
+                "c",
+                other_count=3,
+                proportions=[{"value": "b", "count": 7, "proportion": 0.7}],
+            ),
+        ],
+    }
+    assert result_summary("summarize", capped) == "share c = a: Male 70.0%, Female n/a"
+    # "+N more" counts groups cut by the summarize cap too.
+    truncated = {"total_groups": 40, "groups": [_group({"g": i}, "h", mean=1.0) for i in range(5)]}
+    assert result_summary("summarize", truncated).endswith("(+37 more)")
+    assert (_num(0.004), _num(-0.003), _num(0.0), _num(42.4281)) == (
+        "0.004",
+        "-0.003",
+        "0",
+        "42.43",
+    )
+    assert describe_filters([{"column": "w", "op": "in", "value": ["A", "B"]}]) == "w in A, B"

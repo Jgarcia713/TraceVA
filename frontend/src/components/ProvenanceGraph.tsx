@@ -28,10 +28,11 @@ const NODE_KINDS: { type: string; name: string; color: string }[] = [
   { type: "assumption", name: "Caveat", color: "#8a8f98" },
   { type: "verdict", name: "Verdict (agent-stated)", color: "#6b3fa0" },
   { type: "run", name: "Run", color: "#3b6fd8" },
-  { type: "user_message", name: "Question / challenge", color: "#3b6fd8" },
-  { type: "assistant_message", name: "Answer", color: "#3b6fd8" },
+  { type: "message", name: "Message (question, challenge, answer)", color: "#0e7490" },
 ];
-const COLOR = Object.fromEntries(NODE_KINDS.map((k) => [k.type, k.color]));
+const KIND_TYPES: Record<string, string[]> = { message: ["user_message", "assistant_message"] };
+const LEGEND = NODE_KINDS.map((k) => ({ ...k, types: KIND_TYPES[k.type] ?? [k.type] }));
+const COLOR = Object.fromEntries(LEGEND.flatMap((k) => k.types.map((t) => [t, k.color])));
 const EDGE_STYLE: Record<string, { stroke: string; strokeDasharray?: string }> = {
   backend_verified: { stroke: "#5b6574" },
   agent_proposed: { stroke: "#b5487f", strokeDasharray: "6 4" },
@@ -157,10 +158,10 @@ export function ProvenanceGraph({
 
   // A newly selected claim (from chat or inspector) becomes the focus.
   useEffect(() => setFocusId(selectedClaimId), [selectedClaimId]);
-  // Focus on a node that no longer exists (other run, earlier snapshot) is dropped.
-  useEffect(() => {
-    if (focusId && graph && !graph.nodes.some((n) => n.id === focusId)) setFocusId(null);
-  }, [graph, focusId]);
+
+  // Focus is kept even while it is absent (another run's graph still showing, or an
+  // earlier snapshot) and takes effect again once the node exists.
+  const activeFocus = focusId && graph?.nodes.some((n) => n.id === focusId) ? focusId : null;
 
   const visible = useMemo(() => {
     if (!graph) return null;
@@ -171,20 +172,22 @@ export function ProvenanceGraph({
     return { nodes, edges: graph.edges.filter((e) => keep.has(e.source) && keep.has(e.target)) };
   }, [graph, show]);
 
+  // Layout depends only on what is visible, not on hover or focus.
+  const positions = useMemo(() => (visible ? layout(visible.nodes, visible.edges) : null), [visible]);
+  const focusSet = useMemo(() => (graph && activeFocus ? lineage(graph, activeFocus) : null), [graph, activeFocus]);
+
   const { nodes, edges } = useMemo(() => {
-    if (!graph || !visible) return { nodes: [] as Node<ProvData>[], edges: [] as Edge[] };
-    const focus = focusId && graph.nodes.some((n) => n.id === focusId) ? lineage(graph, focusId) : null;
-    const positions = layout(visible.nodes, visible.edges);
+    if (!visible || !positions) return { nodes: [] as Node<ProvData>[], edges: [] as Edge[] };
     const nodes: Node<ProvData>[] = visible.nodes.map((n) => ({
       id: n.id,
       type: "prov",
       position: positions.get(n.id)!,
-      data: { node: n, selected: n.id === focusId, dim: focus !== null && !focus.has(n.id) },
+      data: { node: n, selected: n.id === activeFocus, dim: focusSet !== null && !focusSet.has(n.id) },
       ariaLabel: `${n.label}: ${n.subtitle}`,
     }));
     const edges: Edge[] = visible.edges.map((e) => {
       const id = `${e.source}-${e.type}-${e.target}`;
-      const highlighted = focus !== null && focus.has(e.source) && focus.has(e.target);
+      const highlighted = focusSet !== null && focusSet.has(e.source) && focusSet.has(e.target);
       const labelled = highlighted || hoverEdge === id;
       return {
         id,
@@ -196,36 +199,43 @@ export function ProvenanceGraph({
         style: {
           ...(EDGE_STYLE[e.origin] ?? {}),
           strokeWidth: highlighted ? 2.4 : 1.1,
-          opacity: focus && !highlighted ? 0.15 : 1,
+          opacity: focusSet && !highlighted ? 0.15 : 1,
         },
         markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
       };
     });
     return { nodes, edges };
-  }, [graph, visible, focusId, hoverEdge]);
+  }, [visible, positions, activeFocus, focusSet, hoverEdge]);
 
   // Frame the focused node's lineage (usually a readable horizontal chain) rather than the
-  // whole graph; the Controls' fit button still shows everything.
-  const focusIds = useMemo(() => {
-    if (!graph || !focusId || !graph.nodes.some((n) => n.id === focusId)) return null;
-    const ids = [...lineage(graph, focusId)].filter((id) => nodes.some((n) => n.id === id));
-    return ids.length ? ids : null;
-  }, [graph, focusId, nodes]);
+  // whole graph; the Controls' fit button still shows everything. Keyed on a stable string
+  // so hovering or a live-run poll never re-frames (and never undoes the user's pan/zoom).
+  const focusKey = useMemo(() => {
+    if (!focusSet || !visible) return "";
+    const shown = new Set(visible.nodes.map((n) => n.id));
+    return [...focusSet].filter((id) => shown.has(id)).sort().join(",");
+  }, [focusSet, visible]);
   const fitOptions = useMemo(
-    () => ({ nodes: focusIds?.map((id) => ({ id })), padding: 0.12, maxZoom: 1.1 }),
-    [focusIds],
+    () => ({ nodes: focusKey ? focusKey.split(",").map((id) => ({ id })) : undefined, padding: 0.12, maxZoom: 1.1 }),
+    [focusKey],
   );
-  // Later focus changes (nodes already measured): animate to the new lineage.
   useEffect(() => {
-    if (!flow || !focusIds) return;
+    if (!flow || !focusKey) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => void flow.fitView({ ...fitOptions, duration: reduce ? 0 : 300 }), 60);
     return () => window.clearTimeout(timer);
-  }, [flow, focusIds, fitOptions]);
+  }, [flow, focusKey, fitOptions]);
+
+  const selectNode = (id: string) => {
+    const type = graph?.nodes.find((n) => n.id === id)?.type ?? "";
+    setFocusId(id);
+    onSelectNode(id, type);
+  };
 
   const runNode = graph?.nodes.find((n) => n.id === graph.run_id);
-  const focusNode = graph?.nodes.find((n) => n.id === focusId) ?? null;
-  const kindsPresent = NODE_KINDS.filter((k) => graph?.nodes.some((n) => n.type === k.type));
+  const focusNode = graph?.nodes.find((n) => n.id === activeFocus) ?? null;
+  // Legend lists only kinds that are on the canvas.
+  const kindsPresent = LEGEND.filter((k) => visible?.nodes.some((n) => k.types.includes(n.type)));
 
   return (
     <section className="panel graph">
@@ -266,10 +276,21 @@ export function ProvenanceGraph({
         </span>
       </div>
       <div className="graph-body">
-      <div className="graph-canvas">
+      <div
+        className="graph-canvas"
+        // React Flow selects a node on Enter/Space but never calls onNodeClick: route the
+        // key to the same handler so keyboard users can open details too.
+        onKeyDownCapture={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const id = (e.target as HTMLElement).closest(".react-flow__node")?.getAttribute("data-id");
+          if (id) {
+            e.preventDefault();
+            selectNode(id);
+          }
+        }}
+      >
         {graph ? (
           <ReactFlow
-            // Remount when the visible graph changes, so fitView frames all nodes.
             // Remount when the graph or the panel size changes, so the initial fit is right.
             key={`${graph.run_id}:${nodes.length}:${show.assumption}:${show.message}:${expanded}`}
             nodes={nodes}
@@ -278,13 +299,10 @@ export function ProvenanceGraph({
             fitView
             fitViewOptions={fitOptions}
             minZoom={0.2}
-            nodesDraggable
+            // Positions come from the layout (controlled nodes): dragging is off.
+            nodesDraggable={false}
             nodesConnectable={false}
-            onNodeClick={(_, node) => {
-              const type = graph.nodes.find((n) => n.id === node.id)?.type ?? "";
-              setFocusId(node.id);
-              onSelectNode(node.id, type);
-            }}
+            onNodeClick={(_, node) => selectNode(node.id)}
             onPaneClick={() => setFocusId(null)}
             onEdgeMouseEnter={(_, edge) => setHoverEdge(edge.id)}
             onEdgeMouseLeave={() => setHoverEdge(null)}

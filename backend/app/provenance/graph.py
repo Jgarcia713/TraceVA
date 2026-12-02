@@ -320,17 +320,17 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
     for node in nodes.values():
         node.created_seq = created.get(node.id)
 
-    # Descriptions are owned by the backend (app/provenance/describe.py).
-    for node in nodes.values():
-        node.label, node.subtitle = describe(
-            session, node.type, node.id, node.data, snapshot=at_sequence is not None
-        )
-
     kept = {
         node_id: node
         for node_id, node in nodes.items()
         if at_sequence is None or node.created_seq is None or node.created_seq <= at_sequence
     }
+    # Descriptions are owned by the backend (app/provenance/describe.py); the labels given
+    # while building nodes are placeholders. Only nodes the snapshot keeps are described.
+    for node in kept.values():
+        node.label, node.subtitle = describe(
+            session, node.type, node.id, node.data, snapshot=at_sequence is not None
+        )
     kept_edges = sorted(
         (e for e in edges if e.source in kept and e.target in kept),
         key=lambda e: (e.type, e.source, e.target),
