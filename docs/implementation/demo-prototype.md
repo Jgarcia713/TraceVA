@@ -85,7 +85,7 @@ An independent review of the prototype branch found 10 issues (5 important); all
   - Operation: tool name and status only. Show the arguments in short form.
   - Labels are built in two places (`backend/app/provenance/graph.py` and `frontend/src/components/ProvenanceGraph.tsx`); one of them should own descriptions.
 - **Inspectability:** only claim nodes respond to clicks. Clicking an operation, evidence, view, or assumption should open its details (arguments, error, raw result, filters, caveat source), reusing the inspector's evidence rendering.
-- **Orientation:** no legend for node types (only for edge origins) and no indication of which run is shown.
+- **Orientation:** no legend for node types (only for edge origins) and no indication of which run is shown. Different node types are colored differently, but without a legend, there is no specific meaning to these colors.
 
 ## Known limitations
 - A rough draft: desktop layout only (designed for a 1080p projector); the graph layout is a simple column layout by node type (see the graph TODO above).
