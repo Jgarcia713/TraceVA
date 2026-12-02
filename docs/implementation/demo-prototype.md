@@ -75,8 +75,8 @@ An independent review of the prototype branch found 10 issues (5 important); all
 | The demo launcher ignored failed setup steps (PowerShell 5.1 does not stop on native exit codes) | Each step checks `$LASTEXITCODE` and aborts before starting servers |
 | The TypeScript build cache was committed | Untracked and gitignored |
 
-## Provenance graph TODO (feedback from the first demo dry run, 2026-11-23)
-Not required for the prototype, but the graph is the weakest panel:
+## Provenance graph TODO (dry run 2026-11-23; confirmed by presentation feedback 2026-12-01)
+**Status: open, top frontend priority.** Feedback on the interim presentation confirmed that the provenance graph is the hardest part of the interface to interpret and work through, and needs substantial rework, not just polish. The other panels (conversation, claim inspector, charts) were not flagged. Known problems:
 - **Spacing and layout:** nodes sit in a fixed column grid by type (`ProvenanceGraph.tsx`, 190 × 78 px), so runs with many operations crowd and edge labels overlap. Consider a layered DAG layout (e.g. dagre or elkjs), hiding edge labels except on hover or for the selected lineage, and collapsing the assumption and message columns.
 - **Node descriptions:** labels are often uninformative.
   - Run: `run (running)` shows only the status, and in a timeline snapshot this is the status *as of that event*, which reads like an error. Show the question and final status instead, and mark snapshot status explicitly.

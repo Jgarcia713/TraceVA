@@ -107,7 +107,7 @@ IDs are type-prefixed UUIDs (`src_…`, `view_…`). Timestamps are timezone-awa
 
 **Done:** M0–M3 (`main`), plus `create_view`. 178 tests; real-model runs are documented in `docs/implementation/`. The second code review of M3 led to 10 fixes (see `docs/implementation/m3b-http-api.md`).
 
-**Interim-presentation prototype (done):**
+**Interim-presentation prototype (done; presented 2026-12-01):**
 - React frontend (`frontend/`)
 - replay demo mode (`LLM_PROVIDER=replay`)
 - backend chart specs derived from evidence (`/evidence/{id}/chart`, `/claims/{id}/charts`)
@@ -120,7 +120,7 @@ See `docs/implementation/demo-prototype.md`.
 2. **M5, evaluation:** known-answer Adult tasks with reference answers, synthetic pitfall datasets with predefined challenges, a curated external-benchmark subset, and the model comparison (qwen3.5:4b vs. 9b / RTX 4070 / hosted). `scripts/report_runs.py` is the start of the machine-readable output.
 
 **Open items to measure or decide:**
-- Provenance graph panel: layout spacing, uninformative node labels, and non-clickable non-claim nodes (see "Provenance graph TODO" in `docs/implementation/demo-prototype.md`).
+- **Provenance graph panel rework (top frontend priority; confirmed by interim-presentation feedback, 2026-12-01):** layout spacing, uninformative node labels, non-clickable non-claim nodes, and no node-type legend make the graph hard to interpret and navigate. See "Provenance graph TODO" in `docs/implementation/demo-prototype.md`.
 - Invented IDs are the dominant model failure (12 of 14 failed operations): monitor, then consider short run-scoped aliases (`docs/implementation/create-view.md`).
 - Claim-number checks against evidence; model-derived arithmetic such as differences; rounding-tolerant matching.
 - Per-claim caveat fill rate per model (qwen3.5:4b wrote none).
