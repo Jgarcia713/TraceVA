@@ -28,6 +28,10 @@ class EventType(StrEnum):
     ASSISTANT_MESSAGE = "ASSISTANT_MESSAGE"
     RUN_COMPLETED = "RUN_COMPLETED"
     RUN_FAILED = "RUN_FAILED"
+    # Milestone 4
+    CHALLENGE_SUBMITTED = "CHALLENGE_SUBMITTED"
+    BRANCH_CREATED = "BRANCH_CREATED"
+    VERDICT_RECORDED = "VERDICT_RECORDED"
 
 
 class EntityType(StrEnum):
@@ -38,6 +42,8 @@ class EntityType(StrEnum):
     EVIDENCE = "evidence"
     ASSUMPTION = "assumption"
     CLAIM = "claim"
+    REVISION = "revision"
+    VERDICT = "verdict"
 
 
 def emit(

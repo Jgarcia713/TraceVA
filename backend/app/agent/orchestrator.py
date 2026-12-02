@@ -34,6 +34,7 @@ from app.agent.prompts import NUDGE_SUBMIT_ANSWER, PROMPT_VERSION, initial_messa
 from app.agent.tool_registry import (
     SUBMIT_ANSWER,
     ToolOutcome,
+    answer_model,
     execute,
     model_tool_schemas,
     parse_arguments,
@@ -51,17 +52,21 @@ from app.db.models import (
     ChatMessage,
     Claim,
     ClaimEvidence,
+    ClaimRevision,
     Conversation,
     DatasetSource,
     DatasetView,
     Evidence,
     ModelCall,
     Operation,
+    Revision,
+    RevisionVerdict,
 )
 from app.db.session import write_transaction
+from app.provenance.graph import claim_assumptions
 from app.provenance.templates import method_caveats
 from app.provenance.timeline import EntityType, EventType, emit
-from app.schemas.agent import SubmitAnswerInput
+from app.schemas.agent import SubmitChallengeAnswerInput
 from app.schemas.tools import ToolErrorCode
 
 logger = logging.getLogger(__name__)
@@ -96,6 +101,34 @@ class ConversationBusyError(RuntimeError):
         self.active_run_id = active_run_id
 
 
+class UnknownRunError(LookupError):
+    pass
+
+
+class UnknownClaimError(LookupError):
+    pass
+
+
+class ChallengeNotAllowedError(ValueError):
+    """The claim does not belong to the run, or the run is not completed."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class ChallengeContext:
+    """What makes a run a challenge branch (M4, ADR-006)."""
+
+    revision_id: str
+    parent_run_id: str
+    target_claim_id: str
+    # Runs whose evidence and claims this run may cite or revise: parent, grandparent, ...
+    lineage_run_ids: tuple[str, ...]
+    prompt: str  # model-visible challenge brief (the stored message holds the raw text)
+
+
 @dataclass(frozen=True)
 class PendingRun:
     """A started run (persisted, status 'running') that has not executed yet."""
@@ -105,6 +138,7 @@ class PendingRun:
     question_message_id: str
     question: str
     datasets: list[dict[str, Any]]
+    challenge: ChallengeContext | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +187,22 @@ def _assistant_message(response: ModelResponse) -> dict[str, Any]:
     }
 
 
+def _compact(value: Any, in_key: bool = False) -> Any:
+    """Drop null fields for the model, but keep group keys intact (a null key is the
+    missing-value group and carries meaning)."""
+    if isinstance(value, dict):
+        if in_key:
+            return value
+        return {
+            k: _compact(v, in_key=(k == "key"))
+            for k, v in value.items()
+            if v is not None or k == "key"
+        }
+    if isinstance(value, list):
+        return [_compact(v) for v in value]
+    return value
+
+
 CHARS_PER_TOKEN_ESTIMATE = 3.0  # conservative (overestimates tokens) for JSON-heavy text
 
 
@@ -180,6 +230,8 @@ class AgentOrchestrator:
         self._should_stop = should_stop  # set by the API on shutdown
         # run_id -> (conversation_id, question message id), for timeline events
         self._runs: dict[str, tuple[str, str]] = {}
+        # run_id -> challenge context, for challenge branches only
+        self._challenges: dict[str, ChallengeContext] = {}
 
     # ------------------------------------------------------------------ public
 
@@ -205,6 +257,94 @@ class AgentOrchestrator:
             bind(question)
         datasets = self._dataset_context()
         return self._start_run(question, conversation_id, datasets)
+
+    def start_challenge(self, run_id: str, target_claim_id: str, text: str) -> PendingRun:
+        """Start a challenge branch: a child run of `run_id` that re-examines one of its
+        claims. Earlier runs and claims are never modified.
+
+        Raises UnknownRunError, UnknownClaimError, ChallengeNotAllowedError,
+        ConversationBusyError, or (replay clients) UnknownDemoQuestionError.
+        """
+        with self._sessions() as session:
+            parent = session.get(AnalysisRun, run_id)
+            if parent is None:
+                raise UnknownRunError(f"unknown run: {run_id}")
+            claim = session.get(Claim, target_claim_id)
+            if claim is None:
+                raise UnknownClaimError(f"unknown claim: {target_claim_id}")
+            if claim.run_id != run_id:
+                raise ChallengeNotAllowedError(
+                    "CLAIM_NOT_IN_RUN", f"claim {target_claim_id} does not belong to run {run_id}"
+                )
+            if parent.status != RunStatus.COMPLETED:
+                raise ChallengeNotAllowedError(
+                    "RUN_NOT_COMPLETED",
+                    f"run {run_id} is {parent.status}; only completed runs can be challenged",
+                )
+            conversation_id = parent.conversation_id
+            lineage = self._lineage(session, run_id)
+            prompt = self._challenge_prompt(session, parent, claim, text)
+        bind = getattr(self._llm, "bind_question", None)
+        if callable(bind):
+            bind(text)
+        datasets = self._dataset_context()
+        return self._start_run(
+            text,
+            conversation_id,
+            datasets,
+            challenge=(run_id, target_claim_id, lineage, prompt),
+        )
+
+    @staticmethod
+    def _lineage(session: Session, run_id: str) -> tuple[str, ...]:
+        """`run_id` and its ancestors, nearest first."""
+        chain: list[str] = []
+        current: str | None = run_id
+        while current is not None and current not in chain:
+            chain.append(current)
+            run = session.get(AnalysisRun, current)
+            current = run.parent_run_id if run else None
+        return tuple(chain)
+
+    def _challenge_prompt(
+        self, session: Session, parent: AnalysisRun, claim: Claim, text: str
+    ) -> str:
+        question = session.scalar(
+            select(ChatMessage.content).where(
+                ChatMessage.run_id == parent.id, ChatMessage.role == "user"
+            )
+        )
+        lines = [
+            "The user challenges a claim from an earlier analysis.",
+            f"Earlier question: {question}",
+            f"Challenged claim ({claim.id}): {claim.text}",
+            "Evidence cited by that claim (you may cite these evidence_ids):",
+        ]
+        for evidence, operation in session.execute(
+            select(Evidence, Operation)
+            .join(ClaimEvidence, ClaimEvidence.evidence_id == Evidence.id)
+            .join(Operation, Operation.id == Evidence.operation_id)
+            .where(ClaimEvidence.claim_id == claim.id)
+            .order_by(Evidence.created_at)
+        ):
+            shown = json.dumps(_compact(evidence.result_json))
+            if len(shown) > self._settings.max_tool_result_chars:
+                shown = "(too large to show; call the tools again for details)"
+            args = json.dumps(operation.args_json, separators=(",", ":"))
+            lines.append(f"- {evidence.id} from {operation.tool_name}({args}): {shown}")
+        bearing = claim_assumptions(session, claim.id)
+        stated = [f"- [stated, {a['scope']}-level] {a['text']}" for a in bearing["stated"]]
+        derived = [f"- [method caveat] {a['text']}" for a in bearing["derived"]]
+        if stated or derived:
+            lines += ["Assumptions bearing on that claim:", *stated, *derived]
+        lines += [
+            f"Challenge: {text}",
+            "Investigate with the tools as needed, then call submit_answer with a verdict on "
+            "the challenged claim: confirms, refines, weakens, contradicts, or inconclusive. "
+            "Confirming is a valid outcome if the claim holds up; do not change a conclusion "
+            "only because it was challenged.",
+        ]
+        return "\n".join(lines)
 
     def run(self, pending: PendingRun) -> RunResult:
         """Execute a started run. Never raises; always ends completed or failed."""
@@ -245,8 +385,10 @@ class AgentOrchestrator:
                 started,
                 _error(RunFailure.NO_DATASETS, "no datasets are registered"),
             )
-        messages = initial_messages(datasets, question, self._history(conversation_id, run_id))
-        tools = model_tool_schemas()
+        challenge = self._challenges.get(run_id)
+        prompt = challenge.prompt if challenge else question
+        messages = initial_messages(datasets, prompt, self._history(conversation_id, run_id))
+        tools = model_tool_schemas(challenge=challenge is not None)
         deadline = started + s.max_run_seconds
         nudged = False
         last_error: dict[str, Any] | None = None
@@ -604,12 +746,15 @@ class AgentOrchestrator:
         if isinstance(parsed, ToolOutcome):
             assert parsed.error is not None
             return parsed.error
+        challenge = self._challenges.get(run_id)
         try:
-            answer = SubmitAnswerInput.model_validate(parsed)
+            answer = answer_model(challenge is not None).model_validate(parsed)
         except ValidationError as exc:
             return _error(ToolErrorCode.INVALID_ARGUMENTS, summarize_validation_error(exc))
 
         cited = {eid for claim in answer.claims for eid in claim.evidence_ids}
+        # Citation scope: this run, plus its ancestors for a challenge branch (invariant 2).
+        scope = (run_id, *challenge.lineage_run_ids) if challenge else (run_id,)
         with write_transaction(self._sessions) as session:
             current = session.get(AnalysisRun, run_id)
             assert current is not None
@@ -622,16 +767,34 @@ class AgentOrchestrator:
                 session.scalars(
                     select(Evidence.id)
                     .join(Operation, Evidence.operation_id == Operation.id)
-                    .where(Operation.run_id == run_id)
+                    .where(Operation.run_id.in_(scope))
                 )
             )
             unknown = sorted(cited - run_evidence)
             if unknown:
+                where = "this run or the earlier analysis" if challenge else "this run"
                 return _error(
                     ToolErrorCode.INVALID_CITATIONS,
-                    "claims cite evidence_ids that were not produced in this run",
+                    f"claims cite evidence_ids that were not produced in {where}",
                     {"unknown_evidence_ids": unknown, "valid_evidence_ids": sorted(run_evidence)},
                 )
+            revisable: set[str] = set()
+            if isinstance(answer, SubmitChallengeAnswerInput):
+                assert challenge is not None
+                revisable = set(
+                    session.scalars(
+                        select(Claim.id).where(Claim.run_id.in_(challenge.lineage_run_ids))
+                    )
+                )
+                bad = sorted(
+                    {c.revises_claim_id for c in answer.claims if c.revises_claim_id} - revisable
+                )
+                if bad:
+                    return _error(
+                        ToolErrorCode.INVALID_REVISION,
+                        "revises_claim_id must name a claim of the earlier analysis",
+                        {"unknown_claim_ids": bad, "valid_claim_ids": sorted(revisable)},
+                    )
 
             claim_ids: list[str] = []
             for seq, draft in enumerate(answer.claims, start=1):
@@ -645,6 +808,16 @@ class AgentOrchestrator:
                             claim_id=claim.id, evidence_id=evidence_id, origin="agent_proposed"
                         )
                     )
+                revises = getattr(draft, "revises_claim_id", None)
+                if revises is not None:
+                    session.add(
+                        ClaimRevision(
+                            claim_id=claim.id,
+                            revised_claim_id=revises,
+                            kind=str(draft.revision_kind),  # type: ignore[attr-defined]
+                            origin="agent_proposed",
+                        )
+                    )
                 session.flush()
                 self._emit(session, run_id, EventType.CLAIM_CREATED, EntityType.CLAIM, claim.id)
                 for caveat in dict.fromkeys(draft.caveats):
@@ -652,7 +825,23 @@ class AgentOrchestrator:
                         session, run_id, caveat, "agent_stated", claim_id=claim.id
                     )
 
-            content = answer.explanation
+            if isinstance(answer, SubmitChallengeAnswerInput):
+                assert challenge is not None
+                verdict = RevisionVerdict(
+                    revision_id=challenge.revision_id,
+                    kind=str(answer.verdict.kind),
+                    rationale=answer.verdict.rationale,
+                    origin="agent_proposed",
+                )
+                session.add(verdict)
+                session.flush()
+                self._emit(
+                    session, run_id, EventType.VERDICT_RECORDED, EntityType.VERDICT, verdict.id
+                )
+                header = f"Verdict on the challenged claim: {answer.verdict.kind}."
+                content = f"{header} {answer.verdict.rationale}\n\n{answer.explanation}"
+            else:
+                content = answer.explanation
             if answer.caveats:
                 content += "\n\nCaveats:\n" + "\n".join(f"- {c}" for c in answer.caveats)
             message = ChatMessage(
@@ -704,13 +893,18 @@ class AgentOrchestrator:
         return (current or 0) + 1
 
     def _start_run(
-        self, question: str, conversation_id: str | None, datasets: list[dict[str, Any]]
+        self,
+        question: str,
+        conversation_id: str | None,
+        datasets: list[dict[str, Any]],
+        challenge: tuple[str, str, tuple[str, ...], str] | None = None,
     ) -> PendingRun:
+        """`challenge` = (parent run, target claim, parent lineage, model-visible brief)."""
         s = self._settings
         config = {
             "llm": self._llm.describe(),
             "prompt_version": PROMPT_VERSION,
-            "tool_schema_hash": tool_schema_hash(),
+            "tool_schema_hash": tool_schema_hash(challenge=challenge is not None),
             "budgets": {
                 "max_agent_steps": s.max_agent_steps,
                 "max_run_seconds": s.max_run_seconds,
@@ -720,6 +914,8 @@ class AgentOrchestrator:
             },
             "datasets": [{"source_id": d["source_id"], "sha256": d["sha256"]} for d in datasets],
         }
+        if challenge is not None:
+            config["challenge"] = {"parent_run_id": challenge[0], "target_claim_id": challenge[1]}
         with write_transaction(self._sessions) as session:
             if conversation_id is None:
                 conversation = Conversation()
@@ -737,7 +933,10 @@ class AgentOrchestrator:
             if active is not None:
                 raise ConversationBusyError(conversation_id, active)
             run = AnalysisRun(
-                conversation_id=conversation_id, status=RunStatus.RUNNING, config_json=config
+                conversation_id=conversation_id,
+                parent_run_id=challenge[0] if challenge else None,
+                status=RunStatus.RUNNING,
+                config_json=config,
             )
             session.add(run)
             try:
@@ -754,11 +953,30 @@ class AgentOrchestrator:
             session.add(question_message)
             session.flush()
             self._runs[run.id] = (conversation_id, question_message.id)
-            self._emit(
-                session, run.id, EventType.USER_MESSAGE, EntityType.MESSAGE, question_message.id
-            )
+            message_event = EventType.CHALLENGE_SUBMITTED if challenge else EventType.USER_MESSAGE
+            self._emit(session, run.id, message_event, EntityType.MESSAGE, question_message.id)
             self._emit(session, run.id, EventType.RUN_STARTED, EntityType.RUN, run.id)
-            return PendingRun(run.id, conversation_id, question_message.id, question, datasets)
+            context: ChallengeContext | None = None
+            if challenge is not None:
+                parent_run_id, target_claim_id, lineage, prompt = challenge
+                revision = Revision(
+                    parent_run_id=parent_run_id,
+                    child_run_id=run.id,
+                    challenge_message_id=question_message.id,
+                    target_claim_id=target_claim_id,
+                )
+                session.add(revision)
+                session.flush()
+                self._emit(
+                    session, run.id, EventType.BRANCH_CREATED, EntityType.REVISION, revision.id
+                )
+                context = ChallengeContext(
+                    revision.id, parent_run_id, target_claim_id, lineage, prompt
+                )
+                self._challenges[run.id] = context
+            return PendingRun(
+                run.id, conversation_id, question_message.id, question, datasets, context
+            )
 
     def _record_model_call(
         self,

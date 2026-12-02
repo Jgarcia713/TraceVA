@@ -12,6 +12,10 @@ has a fixed origin that states its epistemic status:
 | DERIVED_FROM  | view -> parent view / source       | backend_verified                |
 | SUPPORTS      | evidence -> claim                  | agent_proposed (citation)       |
 | QUALIFIES     | assumption -> claim/op/message     | agent_stated / method_template  |
+| BRANCHES_FROM | challenge run -> parent run        | backend_verified (M4)           |
+| CHALLENGES    | challenge message -> claim         | backend_verified (user action)  |
+| VERDICT_ON    | verdict -> challenged claim        | agent_proposed                  |
+| REVISES       | new claim -> earlier claim         | agent_proposed                  |
 
 Snapshots: a node's `created_seq` is the sequence number of the timeline event that
 created it in this conversation. Nodes created outside the conversation (sources,
@@ -34,10 +38,13 @@ from app.db.models import (
     ChatMessage,
     Claim,
     ClaimEvidence,
+    ClaimRevision,
     DatasetSource,
     DatasetView,
     Evidence,
     Operation,
+    Revision,
+    RevisionVerdict,
     TimelineEvent,
 )
 
@@ -201,6 +208,101 @@ def run_graph(session: Session, run_id: str, at_sequence: int | None = None) -> 
         origin = by_id[qualifies.assumption_id].source
         edges.add(Edge(qualifies.assumption_id, target, "QUALIFIES", origin))
 
+    # Challenge branches (M4): the parent run, the challenged claim, the verdict, revision
+    # links, evidence cited from ancestor runs, and child branches of this run.
+    if run.parent_run_id:
+        parent = session.get(AnalysisRun, run.parent_run_id)
+        if parent is not None:
+            add(
+                Node(
+                    parent.id,
+                    "run",
+                    f"parent run ({parent.status})",
+                    data={"status": parent.status, "role": "parent"},
+                )
+            )
+            edges.add(Edge(run.id, parent.id, "BRANCHES_FROM", BACKEND))
+    revision = session.scalar(select(Revision).where(Revision.child_run_id == run_id))
+    if revision is not None:
+        challenged = session.get(Claim, revision.target_claim_id)
+        if challenged is not None:
+            add(
+                Node(
+                    challenged.id,
+                    "claim",
+                    _short(challenged.text),
+                    data={
+                        "status": challenged.status,
+                        "run_id": challenged.run_id,
+                        "role": "challenged",
+                    },
+                )
+            )
+        edges.add(
+            Edge(revision.challenge_message_id, revision.target_claim_id, "CHALLENGES", BACKEND)
+        )
+        verdict = session.scalar(
+            select(RevisionVerdict).where(RevisionVerdict.revision_id == revision.id)
+        )
+        if verdict is not None:
+            add(
+                Node(
+                    verdict.id,
+                    "verdict",
+                    f"{verdict.kind}: {_short(verdict.rationale, 60)}",
+                    data={
+                        "kind": verdict.kind,
+                        "rationale": verdict.rationale,
+                        "origin": verdict.origin,
+                    },
+                )
+            )
+            edges.add(Edge(verdict.id, revision.target_claim_id, "VERDICT_ON", verdict.origin))
+    for rev in session.scalars(
+        select(ClaimRevision).where(ClaimRevision.claim_id.in_([c.id for c in claims]))
+    ):
+        earlier = session.get(Claim, rev.revised_claim_id)
+        if earlier is not None:
+            add(
+                Node(
+                    earlier.id,
+                    "claim",
+                    _short(earlier.text),
+                    data={"status": earlier.status, "run_id": earlier.run_id, "role": "revised"},
+                )
+            )
+        edges.add(Edge(rev.claim_id, rev.revised_claim_id, "REVISES", rev.origin))
+    for edge in list(edges):  # evidence cited from an ancestor run
+        if edge.type == "SUPPORTS" and edge.source not in nodes:
+            cited = session.get(Evidence, edge.source)
+            if cited is not None:
+                add(
+                    Node(
+                        cited.id,
+                        "evidence",
+                        f"evidence of {cited.operation_id} (earlier run)",
+                        data={"role": "ancestor"},
+                    )
+                )
+    for child in session.scalars(
+        select(Revision).where(Revision.parent_run_id == run_id).order_by(Revision.created_at)
+    ):
+        child_run = session.get(AnalysisRun, child.child_run_id)
+        if child_run is not None:
+            add(
+                Node(
+                    child_run.id,
+                    "run",
+                    f"challenge branch ({child_run.status})",
+                    data={
+                        "status": child_run.status,
+                        "role": "child",
+                        "target_claim_id": child.target_claim_id,
+                    },
+                )
+            )
+            edges.add(Edge(child_run.id, run.id, "BRANCHES_FROM", BACKEND))
+
     # Creation sequence from the conversation's timeline.
     created: dict[str, int] = {}
     for entity_id, seq in session.execute(
@@ -288,14 +390,18 @@ def claim_assumptions(session: Session, claim_id: str) -> dict[str, list[dict[st
     frontier = set(op_ids)
     while frontier:
         seen_ops |= frontier
+        # Each operation's inputs are traced within that operation's own run: a reused
+        # view may have been produced elsewhere, from a different base, with different
+        # caveats. Cited evidence may come from an ancestor run (challenge branches), so the
+        # scope is per operation, not the claim's run.
         consumed = {
-            ref
+            (ref, op.run_id)
             for op in session.scalars(select(Operation).where(Operation.id.in_(list(frontier))))
             for ref in op.input_ids_json
             if ref.startswith("view_")
         }
         producers: set[str] = set()
-        for view_id in consumed:
+        for view_id, op_run_id in consumed:
             producers |= set(
                 session.execute(
                     text(
@@ -304,9 +410,7 @@ def claim_assumptions(session: Session, claim_id: str) -> dict[str, list[dict[st
                         "WHERE json_each.value = :view_id AND operations.status = 'succeeded' "
                         "AND operations.run_id = :run_id"
                     ),
-                    # Same run only: a reused view may have been produced elsewhere, from a
-                    # different base, with different caveats; those are not this claim's.
-                    {"view_id": view_id, "run_id": claim.run_id},
+                    {"view_id": view_id, "run_id": op_run_id},
                 ).scalars()
             )
         frontier = producers - seen_ops

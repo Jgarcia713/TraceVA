@@ -51,13 +51,28 @@ class RunManager:
         """Start a run and schedule its execution. Raises UnknownConversationError,
         ConversationBusyError, or (demo mode) UnknownDemoQuestionError before anything
         executes."""
-        orchestrator = AgentOrchestrator(
+        orchestrator = self._orchestrator()
+        pending = orchestrator.start(question, conversation_id)
+        self._schedule(orchestrator, pending)
+        return pending
+
+    def submit_challenge(self, run_id: str, target_claim_id: str, text: str) -> PendingRun:
+        """Start a challenge branch of `run_id` on one of its claims and schedule it.
+        Raises the orchestrator's typed errors before anything executes."""
+        orchestrator = self._orchestrator()
+        pending = orchestrator.start_challenge(run_id, target_claim_id, text)
+        self._schedule(orchestrator, pending)
+        return pending
+
+    def _orchestrator(self) -> AgentOrchestrator:
+        return AgentOrchestrator(
             self._sessions,
             self._llm_factory(),
             self._settings,
             should_stop=self._stopping.is_set,
         )
-        pending = orchestrator.start(question, conversation_id)
+
+    def _schedule(self, orchestrator: AgentOrchestrator, pending: PendingRun) -> None:
         future: Future[object] = self._executor.submit(orchestrator.run, pending)
         self._futures[pending.run_id] = future
         run_id = pending.run_id
@@ -75,7 +90,6 @@ class RunManager:
                     logger.exception("could not mark run %s as failed", run_id)
 
         future.add_done_callback(_forget)
-        return pending
 
     def in_flight(self) -> list[str]:
         return list(self._futures)

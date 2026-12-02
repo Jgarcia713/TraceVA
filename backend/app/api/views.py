@@ -13,19 +13,26 @@ from app.db.models import (
     ChatMessage,
     Claim,
     ClaimEvidence,
+    ClaimRevision,
     Evidence,
     Operation,
+    Revision,
+    RevisionVerdict,
     TimelineEvent,
 )
 from app.provenance.graph import claim_assumptions
 from app.provenance.text_checks import explanation_part, unverified_numbers
 from app.schemas.api import (
     AssumptionOut,
+    BranchOut,
+    ChildBranchOut,
     ClaimAssumptions,
     ClaimOut,
     MessageOut,
     OperationOut,
+    RevisesOut,
     RunDetail,
+    VerdictOut,
 )
 
 
@@ -51,6 +58,10 @@ def _assumption_out(entry: dict[str, Any]) -> AssumptionOut:
 
 
 def run_detail(session: Session, run: AnalysisRun) -> RunDetail:
+    return add_branch_info(session, _base_run_detail(session, run))
+
+
+def _base_run_detail(session: Session, run: AnalysisRun) -> RunDetail:
     messages = session.scalars(select(ChatMessage).where(ChatMessage.run_id == run.id)).all()
     question = next((m for m in messages if m.role == "user"), None)
     answer = next((m for m in messages if m.role == "assistant"), None)
@@ -136,3 +147,56 @@ def run_detail(session: Session, run: AnalysisRun) -> RunDetail:
         assumptions=assumptions,
         last_event_sequence=last_seq,
     )
+
+
+def _verdict(session: Session, revision_id: str) -> VerdictOut | None:
+    verdict = session.scalar(
+        select(RevisionVerdict).where(RevisionVerdict.revision_id == revision_id)
+    )
+    if verdict is None:
+        return None
+    return VerdictOut(
+        kind=verdict.kind,  # type: ignore[arg-type]
+        rationale=verdict.rationale,
+        origin=verdict.origin,  # type: ignore[arg-type]
+    )
+
+
+def add_branch_info(session: Session, detail: RunDetail) -> RunDetail:
+    """Challenge-branch information (M4): the run's own branch, its children, and the
+    REVISES links of its claims."""
+    revision = session.scalar(select(Revision).where(Revision.child_run_id == detail.id))
+    if revision is not None:
+        detail.branch = BranchOut(
+            revision_id=revision.id,
+            parent_run_id=revision.parent_run_id,
+            target_claim_id=revision.target_claim_id,
+            challenge_message_id=revision.challenge_message_id,
+            verdict=_verdict(session, revision.id),
+        )
+    for child in session.scalars(
+        select(Revision).where(Revision.parent_run_id == detail.id).order_by(Revision.created_at)
+    ):
+        child_run = session.get(AnalysisRun, child.child_run_id)
+        assert child_run is not None
+        detail.children.append(
+            ChildBranchOut(
+                run_id=child.child_run_id,
+                revision_id=child.id,
+                target_claim_id=child.target_claim_id,
+                status=child_run.status,  # type: ignore[arg-type]
+                verdict=_verdict(session, child.id),
+            )
+        )
+    for claim in detail.claims:
+        claim.revises = [
+            RevisesOut(
+                claim_id=r.revised_claim_id,
+                kind=r.kind,  # type: ignore[arg-type]
+                origin=r.origin,  # type: ignore[arg-type]
+            )
+            for r in session.scalars(
+                select(ClaimRevision).where(ClaimRevision.claim_id == claim.id)
+            )
+        ]
+    return detail

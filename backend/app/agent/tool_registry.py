@@ -24,7 +24,7 @@ from app.analysis.tools import (
     inspect_dataset,
     summarize,
 )
-from app.schemas.agent import SubmitAnswerInput
+from app.schemas.agent import SubmitAnswerInput, SubmitChallengeAnswerInput
 from app.schemas.tools import (
     CreateViewInput,
     InspectDatasetInput,
@@ -101,17 +101,31 @@ def _function_schema(name: str, description: str, model: type[BaseModel]) -> dic
     }
 
 
-def model_tool_schemas() -> list[dict[str, Any]]:
-    """Tool list sent to the model: analytical tools plus the terminal submit_answer."""
+SUBMIT_CHALLENGE_DESCRIPTION = (
+    "Finish the challenge with your answer. Call exactly once, after investigating. Give a "
+    "verdict on the challenged claim; confirming it is a valid outcome. Claims may cite "
+    "evidence from this run or the earlier analysis's evidence listed in the challenge."
+)
+
+
+def answer_model(challenge: bool) -> type[SubmitAnswerInput]:
+    return SubmitChallengeAnswerInput if challenge else SubmitAnswerInput
+
+
+def model_tool_schemas(challenge: bool = False) -> list[dict[str, Any]]:
+    """Tool list sent to the model: analytical tools plus the terminal submit_answer, whose
+    contract differs in challenge runs (required verdict, optional revision links)."""
     schemas = [_function_schema(s.name, s.description, s.input_model) for s in TOOLS.values()]
-    schemas.append(_function_schema(SUBMIT_ANSWER, SUBMIT_ANSWER_DESCRIPTION, SubmitAnswerInput))
+    description = SUBMIT_CHALLENGE_DESCRIPTION if challenge else SUBMIT_ANSWER_DESCRIPTION
+    schemas.append(_function_schema(SUBMIT_ANSWER, description, answer_model(challenge)))
     return schemas
 
 
-def tool_schema_hash() -> str:
+def tool_schema_hash(challenge: bool = False) -> str:
     """Hash of everything the model sees about tools. Field descriptions are part of the
     effective prompt, so this goes into run metadata alongside PROMPT_VERSION."""
-    canonical = json.dumps(model_tool_schemas(), sort_keys=True, separators=(",", ":"))
+    schemas = model_tool_schemas(challenge)
+    canonical = json.dumps(schemas, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 

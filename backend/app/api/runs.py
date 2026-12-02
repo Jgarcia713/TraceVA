@@ -2,17 +2,33 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.agent.orchestrator import (
+    ChallengeNotAllowedError,
+    ConversationBusyError,
+    UnknownClaimError,
+    UnknownRunError,
+)
+from app.agent.replay import UnknownDemoQuestionError
 from app.analysis.charts import ChartSpec, chart_for_evidence, claim_charts, describe_filters
-from app.api.deps import SessionDep
+from app.api.deps import RunManagerDep, SessionDep
 from app.api.errors import ApiError
 from app.api.views import run_detail
 from app.db.models import AnalysisRun, Claim, ClaimEvidence, DatasetView, Evidence, Operation
+from app.provenance.compare import compare_runs
 from app.provenance.graph import run_graph
-from app.schemas.api import EvidenceOut, GraphOut, RunDetail
+from app.schemas.api import (
+    ChallengeIn,
+    EvidenceOut,
+    GraphOut,
+    RunAccepted,
+    RunComparison,
+    RunDetail,
+    RunLinks,
+)
 
 router = APIRouter(tags=["runs"])
 
@@ -28,6 +44,56 @@ def _run(session: SessionDep, run_id: str) -> AnalysisRun:
 def get_run(run_id: str, session: SessionDep) -> RunDetail:
     """Run status (poll this after posting a message), claims, evidence, assumptions."""
     return run_detail(session, _run(session, run_id))
+
+
+@router.post(
+    "/runs/{run_id}/challenges", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+)
+def post_challenge(
+    run_id: str, body: ChallengeIn, manager: RunManagerDep, request: Request
+) -> RunAccepted:
+    """Challenge one claim of a completed run. Creates a child run (a branch) in the same
+    conversation; the original run and its claims are never modified. Poll `links.run`."""
+    try:
+        pending = manager.submit_challenge(run_id, body.target_claim_id, body.content)
+    except UnknownRunError as exc:
+        raise ApiError(404, "UNKNOWN_RUN", str(exc)) from exc
+    except UnknownClaimError as exc:
+        raise ApiError(404, "UNKNOWN_CLAIM", str(exc)) from exc
+    except ChallengeNotAllowedError as exc:
+        http = 409 if exc.code == "RUN_NOT_COMPLETED" else 422
+        raise ApiError(http, exc.code, str(exc)) from exc
+    except UnknownDemoQuestionError as exc:
+        raise ApiError(422, "DEMO_UNKNOWN_QUESTION", str(exc)) from exc
+    except ConversationBusyError as exc:
+        raise ApiError(
+            409,
+            "CONVERSATION_BUSY",
+            "this conversation already has a running run; wait for it to finish",
+            {"active_run_id": exc.active_run_id},
+        ) from exc
+    assert pending.challenge is not None
+    prefix = request.app.state.api_prefix
+    return RunAccepted(
+        run_id=pending.run_id,
+        conversation_id=pending.conversation_id,
+        message_id=pending.question_message_id,
+        status="running",
+        revision_id=pending.challenge.revision_id,
+        links=RunLinks(
+            run=f"{prefix}/runs/{pending.run_id}",
+            graph=f"{prefix}/runs/{pending.run_id}/graph",
+            timeline=f"{prefix}/conversations/{pending.conversation_id}/timeline",
+        ),
+    )
+
+
+@router.get("/runs/{run_a}/compare/{run_b}", response_model=RunComparison)
+def get_comparison(run_a: str, run_b: str, session: SessionDep) -> RunComparison:
+    """Structured differences between two runs (e.g. a run and its challenge branch)."""
+    _run(session, run_a)
+    _run(session, run_b)
+    return RunComparison.model_validate(compare_runs(session, run_a, run_b))
 
 
 @router.get("/runs/{run_id}/graph", response_model=GraphOut)

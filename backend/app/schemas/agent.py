@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from enum import StrEnum
+
+from pydantic import Field, model_validator
 
 from app.schemas.tools import StrictInput
 
@@ -47,3 +49,64 @@ class SubmitAnswerInput(StrictInput):
             "causation, scope, etc. Put claim-specific limitations on the claim instead."
         ),
     )
+
+
+# ---------------------------------------------------------------------------
+# Challenge runs (M4)
+# ---------------------------------------------------------------------------
+
+
+class RevisionKind(StrEnum):
+    CONFIRMS = "confirms"
+    REFINES = "refines"
+    WEAKENS = "weakens"
+    CONTRADICTS = "contradicts"
+    INCONCLUSIVE = "inconclusive"
+
+
+class ChallengeClaimDraft(ClaimDraft):
+    evidence_ids: list[str] = Field(
+        min_length=1,
+        max_length=10,
+        description=(
+            "evidence_id values returned by tools in this run, or listed as evidence of "
+            "the earlier analysis."
+        ),
+    )
+    revises_claim_id: str | None = Field(
+        default=None,
+        description="Optional: the earlier claim (clm_...) this claim revises.",
+    )
+    revision_kind: RevisionKind | None = Field(
+        default=None, description="Required with revises_claim_id: how this claim relates."
+    )
+
+    @model_validator(mode="after")
+    def _paired(self) -> ChallengeClaimDraft:
+        if (self.revises_claim_id is None) != (self.revision_kind is None):
+            raise ValueError("revises_claim_id and revision_kind must be given together")
+        return self
+
+
+class ChallengeVerdict(StrictInput):
+    kind: RevisionKind = Field(
+        description=(
+            "How the challenged claim holds up: confirms (still stands), refines (stands, "
+            "made more precise), weakens, contradicts, or inconclusive."
+        )
+    )
+    rationale: str = Field(
+        min_length=1, max_length=1000, description="One or two sentences, citing what you found."
+    )
+
+
+class SubmitChallengeAnswerInput(SubmitAnswerInput):
+    """Terminal call of a challenge run. The verdict on the challenged claim is required;
+    confirming the original claim is a valid outcome."""
+
+    claims: list[ChallengeClaimDraft] = Field(  # type: ignore[assignment]
+        default_factory=list,
+        max_length=10,
+        description="Grounded claims of this investigation (new or restated).",
+    )
+    verdict: ChallengeVerdict

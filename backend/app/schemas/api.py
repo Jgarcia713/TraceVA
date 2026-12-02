@@ -92,6 +92,47 @@ class RunAccepted(BaseModel):
     message_id: str
     status: Literal["running"]
     links: RunLinks
+    revision_id: str | None = None  # set for challenge branches
+
+
+class ChallengeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_claim_id: str = Field(description="A claim of this run (clm_...).")
+    content: str = Field(min_length=1, max_length=4000, description="The challenge text.")
+
+
+RevisionKindOut = Literal["confirms", "refines", "weakens", "contradicts", "inconclusive"]
+
+
+class RevisesOut(BaseModel):
+    claim_id: str  # the earlier claim
+    kind: RevisionKindOut
+    origin: Literal["agent_proposed"]
+
+
+class VerdictOut(BaseModel):
+    kind: RevisionKindOut
+    rationale: str
+    origin: Literal["agent_proposed"]
+
+
+class BranchOut(BaseModel):
+    """How a challenge run relates to its parent."""
+
+    revision_id: str
+    parent_run_id: str
+    target_claim_id: str
+    challenge_message_id: str
+    verdict: VerdictOut | None
+
+
+class ChildBranchOut(BaseModel):
+    run_id: str
+    revision_id: str
+    target_claim_id: str
+    status: Literal["running", "completed", "failed"]
+    verdict: VerdictOut | None
 
 
 class AssumptionOut(BaseModel):
@@ -117,6 +158,7 @@ class ClaimOut(BaseModel):
     evidence_ids: list[str]
     citation_origin: Literal["agent_proposed"] = "agent_proposed"
     assumptions: ClaimAssumptions
+    revises: list[RevisesOut] = Field(default_factory=list)
 
 
 class OperationOut(BaseModel):
@@ -150,6 +192,23 @@ class RunDetail(BaseModel):
     claims: list[ClaimOut]
     assumptions: list[AssumptionOut]
     last_event_sequence: int | None
+    branch: BranchOut | None = None
+    children: list[ChildBranchOut] = Field(default_factory=list)
+
+
+class RunComparison(BaseModel):
+    """Computed differences between two runs; reports differences, judges nothing."""
+
+    run_a: str
+    run_b: str
+    relation: Literal[
+        "same", "a_is_ancestor", "b_is_ancestor", "siblings", "same_conversation", "unrelated"
+    ]
+    revision: dict[str, Any] | None
+    methods: dict[str, list[dict[str, Any]]]
+    measures: dict[str, Any]
+    claims: dict[str, list[dict[str, Any]]]
+    assumptions: dict[str, list[dict[str, Any]]]
 
 
 class EvidenceOut(BaseModel):

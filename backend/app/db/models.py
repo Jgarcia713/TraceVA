@@ -274,3 +274,61 @@ class TimelineEvent(Base):
     entity_id: Mapped[str | None] = mapped_column(String(40), index=True)
     sequence_no: Mapped[int] = mapped_column(Integer)
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Milestone 4: challenge branches
+# ---------------------------------------------------------------------------
+
+
+class Revision(Base):
+    """A challenge branch: a user challenge on one claim created `child_run_id` from
+    `parent_run_id` (the run that owns the challenged claim). Written once when the
+    challenge is submitted; nothing about the parent run is modified."""
+
+    __tablename__ = "revisions"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("rev"))
+    parent_run_id: Mapped[str] = mapped_column(ForeignKey("analysis_runs.id"), index=True)
+    child_run_id: Mapped[str] = mapped_column(ForeignKey("analysis_runs.id"), unique=True)
+    challenge_message_id: Mapped[str] = mapped_column(ForeignKey("chat_messages.id"))
+    target_claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class RevisionVerdict(Base):
+    """The child run's stated relation to the challenged claim. Agent-proposed: a verdict
+    is the model's interpretation, not a verified outcome. One per revision, append-only."""
+
+    __tablename__ = "revision_verdicts"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('confirms', 'refines', 'weakens', 'contradicts', 'inconclusive')",
+            name="known_kind",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("vrd"))
+    revision_id: Mapped[str] = mapped_column(ForeignKey("revisions.id"), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    rationale: Mapped[str] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(String(30))  # agent_proposed
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ClaimRevision(Base):
+    """REVISES relation: a new claim revises an earlier claim in its ancestor chain."""
+
+    __tablename__ = "claim_revisions"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('confirms', 'refines', 'weakens', 'contradicts', 'inconclusive')",
+            name="known_kind",
+        ),
+        CheckConstraint("claim_id != revised_claim_id", name="not_self"),
+    )
+
+    claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), primary_key=True)
+    revised_claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    origin: Mapped[str] = mapped_column(String(30))  # agent_proposed
