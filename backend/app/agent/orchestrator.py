@@ -155,6 +155,8 @@ class _Usage:
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_prompt_tokens: int = 0
+    reasoning_tokens: int = 0
     model_latency_ms: int = 0
     reasoning_chars_discarded: int = 0
     operations: int = 0
@@ -164,6 +166,8 @@ class _Usage:
         self.model_calls += 1
         self.prompt_tokens += response.prompt_tokens or 0
         self.completion_tokens += response.completion_tokens or 0
+        self.cached_prompt_tokens += response.cached_prompt_tokens or 0
+        self.reasoning_tokens += response.reasoning_tokens or 0
         self.model_latency_ms += response.latency_ms
         self.reasoning_chars_discarded += response.reasoning_chars_discarded
 
@@ -1050,6 +1054,8 @@ class AgentOrchestrator:
                     {
                         "prompt_tokens": response.prompt_tokens,
                         "completion_tokens": response.completion_tokens,
+                        "cached_prompt_tokens": response.cached_prompt_tokens,
+                        "reasoning_tokens": response.reasoning_tokens,
                     }
                     if response
                     else None

@@ -36,6 +36,9 @@ class ModelResponse(BaseModel):
     finish_reason: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    # Subsets of the two above, when the provider reports them (for cost accounting):
+    cached_prompt_tokens: int | None = None
+    reasoning_tokens: int | None = None
     latency_ms: int = 0
     reasoning_chars_discarded: int = 0
 
@@ -66,6 +69,11 @@ def _arguments_to_str(arguments: Any) -> str:
     return json.dumps(arguments)
 
 
+def _detail(usage: Any, group: str, field: str) -> int | None:
+    value = getattr(getattr(usage, group, None), field, None)
+    return value if isinstance(value, int) else None
+
+
 class OpenAICompatClient:
     """Chat Completions over the OpenAI SDK (Ollama's /v1, or a hosted provider)."""
 
@@ -88,6 +96,7 @@ class OpenAICompatClient:
             "model": s.llm_model,
             "temperature": s.llm_temperature,
             "thinking": s.llm_thinking,
+            "reasoning_effort": s.llm_reasoning_effort,
             "seed": s.llm_seed,
             "timeout_s": s.llm_timeout_s,
             "max_retries": s.llm_max_retries,
@@ -105,13 +114,17 @@ class OpenAICompatClient:
             "model": s.llm_model,
             "messages": list(messages),
             "tools": list(tools),
-            "temperature": s.llm_temperature,
         }
+        if s.llm_temperature is not None:
+            kwargs["temperature"] = s.llm_temperature
         if s.llm_seed is not None:
             kwargs["seed"] = s.llm_seed
         if timeout_s is not None:
             kwargs["timeout"] = min(timeout_s, s.llm_timeout_s)
-        if not s.llm_thinking:
+        if s.llm_reasoning_effort is not None:
+            if s.llm_reasoning_effort != "omit":
+                kwargs["reasoning_effort"] = s.llm_reasoning_effort
+        elif not s.llm_thinking:
             # Verified with Ollama 0.40 + qwen3.5 (docs/implementation/pre-m2-model-smoke-test.md)
             kwargs["extra_body"] = {"reasoning_effort": "none"}
 
@@ -119,7 +132,10 @@ class OpenAICompatClient:
         try:
             completion = self._client.chat.completions.create(**kwargs)
         except openai.APIStatusError as exc:
-            raise LLMUnavailableError(f"provider returned HTTP {exc.status_code}") from exc
+            # The provider's error code (e.g. "insufficient_quota") is not a secret and
+            # tells a rate limit apart from exhausted credits.
+            code = f" ({exc.code})" if isinstance(exc.code, str) else ""
+            raise LLMUnavailableError(f"provider returned HTTP {exc.status_code}{code}") from exc
         except openai.OpenAIError as exc:  # connection errors, timeouts
             raise LLMUnavailableError(f"{type(exc).__name__}: {exc}") from exc
         latency_ms = int((time.perf_counter() - started) * 1000)
@@ -149,6 +165,8 @@ class OpenAICompatClient:
             finish_reason=choice.finish_reason,
             prompt_tokens=usage.prompt_tokens if usage else None,
             completion_tokens=usage.completion_tokens if usage else None,
+            cached_prompt_tokens=_detail(usage, "prompt_tokens_details", "cached_tokens"),
+            reasoning_tokens=_detail(usage, "completion_tokens_details", "reasoning_tokens"),
             latency_ms=latency_ms,
             reasoning_chars_discarded=discarded,
         )

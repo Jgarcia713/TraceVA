@@ -117,7 +117,7 @@ See `docs/implementation/demo-prototype.md`.
 
 **Next milestones:**
 1. **M4, challenge branches:** a user challenge on a claim creates a child run (`parent_run_id`) whose citation scope includes the parent's evidence. Revised claims link to the claims they revise, and a compare endpoint reports changed methods and results. Backend method caveats are natural challenge targets.
-2. **M5, evaluation (harness built, real runs pending):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on qwen3.5:9b (RTX 4070) only. Model comparison and the external benchmark were dropped (2026-12-01). See `docs/implementation/m5-evaluation.md`.
+2. **M5, evaluation (harness built, real runs pending):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on one hosted OpenAI model (changed 2026-12-02 from qwen3.5:9b on the RTX 4070). Model comparison and the external benchmark were dropped (2026-12-01). See `docs/implementation/m5-evaluation.md`.
 
 **Open items to measure or decide:**
 - **Provenance graph panel rework: done (Phase 2, 2026-12-01).** See `docs/implementation/graph-rework.md`.

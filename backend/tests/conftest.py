@@ -10,10 +10,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.analysis.datasets import clear_cache
-from app.config import BACKEND_DIR, Settings
+from app.config import BACKEND_DIR, Settings, get_settings
 from app.db.session import create_app_engine, create_session_factory
 from app.main import create_app
 from tests.reference import FIXTURES_DIR
+
+
+@pytest.fixture(autouse=True)
+def _ignore_local_dotenv(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Tests see code defaults, never the developer's backend/.env (which may point at a
+    hosted model and hold its API key)."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)

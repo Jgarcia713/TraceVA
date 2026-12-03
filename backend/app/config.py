@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,8 +30,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434/v1"
     llm_model: str = "traceva-qwen3.5-4b-8k"  # see ollama/*.Modelfile
     llm_api_key: SecretStr = SecretStr("ollama")  # never logged or persisted
-    llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
-    llm_thinking: bool = False  # off: sends reasoning_effort="none"
+    # None omits temperature (OpenAI reasoning models accept only their default).
+    llm_temperature: float | None = Field(default=0.0, ge=0.0, le=2.0)
+    llm_thinking: bool = False  # off: sends reasoning_effort="none" (Ollama convention)
+    # Hosted providers: sent as the standard `reasoning_effort` parameter and takes
+    # precedence over llm_thinking. "omit" sends nothing (models without reasoning).
+    llm_reasoning_effort: Literal["omit", "none", "minimal", "low", "medium", "high"] | None = None
     llm_seed: int | None = None
     llm_timeout_s: float = Field(default=300.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)  # transport-level only

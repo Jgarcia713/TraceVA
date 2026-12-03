@@ -220,9 +220,12 @@ def score_trial(session: Session, task: Task, row: dict[str, Any]) -> dict[str, 
     out.update({f"challenge_{k}": v for k, v in child_info.items()})
     kind = verdict(session, child)
     out["verdict"] = kind
+    out["challenge_target"] = row.get("challenge_target")
     expected = task.expected_verdicts
     if not task.control and handled_initial:
-        expected = frozenset({"confirms", "refines"})  # already right: should hold up
+        # Already pitfall-aware: holding up is right, and so is qualifying the targeted
+        # conclusion (e.g. "beta's mean is higher" is weakened by its own median).
+        expected = expected | {"confirms", "refines"}
     out["verdict_expected"] = kind in expected
     all_ops = initial_ops + operations(session, [child])
     child_claims = claims(session, child)
@@ -252,6 +255,7 @@ REVIEW_FIELDS = [
     "claim_id",
     "prompt",
     "claim",
+    "challenged",
     "verdict",
     "auto_values_stated",
     "interpretation",
@@ -283,6 +287,11 @@ def review_rows(
                     "claim_id": claim["id"],
                     "prompt": prompt,
                     "claim": claim["text"],
+                    "challenged": (
+                        f"yes ({row.get('challenge_target')})"
+                        if claim["id"] == row.get("challenged_claim_id")
+                        else ""
+                    ),
                     "verdict": kind or "",
                     "auto_values_stated": f"{hit}/{len(reference.values)}",
                     "interpretation": "",
@@ -329,6 +338,7 @@ def conditional(rows: list[dict[str, Any]], given: bool) -> str:
 def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str, Any]) -> str:
     known = [s for s in scores if s["suite"] == "known"]
     pitfall = [s for s in scores if s["suite"] == "pitfall"]
+    targeted = sum(s.get("challenge_target") == "matched" for s in pitfall)
     checkable = [s for s in known if s["initial_right_summary"] is not None]
     evidence_key = "initial_evidence_has_answer"
     all_stated = sum(s["initial_stated"] == 1 for s in known)
@@ -374,6 +384,8 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
         f"- recovery (ok after | not ok before): {conditional(pitfall, False)}",
         f"- regression (not ok after | ok before): {conditional(pitfall, True)}",
         f"- verdict as expected: {rate(pitfall, 'verdict_expected')}",
+        f"- challenge aimed at the intended claim: {targeted}/{len(pitfall)} "
+        "(the rest fell back to the first claim; see review.csv)",
         "",
         "| task | control | handled before | handled after | verdicts | ok before | ok after |",
         "|---|---|---|---|---|---|---|",

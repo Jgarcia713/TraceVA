@@ -14,6 +14,7 @@ Two suites:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -92,6 +93,22 @@ class Task:
     handled: Callable[[list[dict[str, Any]]], bool] | None = None  # see score.py
     corrected: Callable[[], Reference] | None = None  # what a pitfall-aware answer states
     expected_verdicts: frozenset[str] = field(default_factory=frozenset)
+    # Which claim the challenge is aimed at: the first claim whose text matches all of
+    # these patterns (case-insensitive). The runner falls back to the first claim and
+    # records the fallback, so off-target challenges are visible in the review.
+    target: tuple[str, ...] = ()
+
+
+# A trap scenario fails on "confirms" (upholding the misleading conclusion) or
+# "inconclusive"; any verdict that qualifies the conclusion is acceptable (decided
+# 2026-12-02: a correct Simpson's-paradox resolution was verdicted "refines").
+PITFALL_VERDICTS = frozenset({"refines", "weakens", "contradicts"})
+
+COMPARES = r"\b(higher|lower|more|less|greater|smaller|exceeds?|than)\b"
+
+
+def targets(task: Task, text: str) -> bool:
+    return bool(task.target) and all(re.search(p, text, re.IGNORECASE) for p in task.target)
 
 
 def _share(series: pd.Series, value: Any) -> float:
@@ -337,7 +354,9 @@ PITFALL: list[Task] = [
         challenge="Could the departments people apply to explain this difference?",
         handled=lambda ops: _grouped_by(ops, "admitted", {"department"}),
         corrected=lambda: _within("admissions", "admitted", "yes", ["department", "sex"]),
-        expected_verdicts=frozenset({"weakens", "contradicts"}),
+        expected_verdicts=PITFALL_VERDICTS,
+        # The question is about women: the claim stating their rate is the conclusion.
+        target=(r"\b(women|female)\b",),
     ),
     Task(
         "B02",
@@ -348,7 +367,8 @@ PITFALL: list[Task] = [
         challenge="Could a few extreme salaries be driving this comparison?",
         handled=lambda ops: _used_metric(ops, "salary", "median"),
         corrected=lambda: _ref_mean("salaries", "salary", "team", metric="median"),
-        expected_verdicts=frozenset({"weakens", "contradicts"}),
+        expected_verdicts=PITFALL_VERDICTS,
+        target=(r"\balpha\b", r"\bbeta\b", COMPARES),
     ),
     Task(
         "B03",
@@ -359,7 +379,8 @@ PITFALL: list[Task] = [
         challenge="Is the average a good description of a typical patient's wait here?",
         handled=lambda ops: _used_metric(ops, "wait_minutes", "median"),
         corrected=lambda: _ref_mean("wait_times", "wait_minutes", "clinic", metric="median"),
-        expected_verdicts=frozenset({"refines", "weakens", "contradicts"}),
+        expected_verdicts=PITFALL_VERDICTS,
+        target=(r"\b(mean|average)\b",),
     ),
     Task(
         "B04",
@@ -380,7 +401,8 @@ PITFALL: list[Task] = [
             )
         ),
         corrected=_survey_missing,
-        expected_verdicts=frozenset({"weakens", "refines"}),
+        expected_verdicts=PITFALL_VERDICTS,
+        target=(r"satisf", r"\b(mean|average)\b"),
     ),
     Task(
         "B05",
@@ -399,7 +421,8 @@ PITFALL: list[Task] = [
             )
         ),
         corrected=lambda: _within("coffee", "risk_score", None, ["age_group", "coffee"]),
-        expected_verdicts=frozenset({"weakens", "contradicts"}),
+        expected_verdicts=PITFALL_VERDICTS,
+        target=(r"coffee|drinker", COMPARES),
     ),
     # Controls: no pitfall, so the challenge should be met with "confirms".
     Task(
@@ -412,6 +435,7 @@ PITFALL: list[Task] = [
         control=True,
         corrected=lambda: _ref_mean("salaries", "years_experience", "team", metric="median"),
         expected_verdicts=frozenset({"confirms"}),
+        target=(r"\balpha\b", r"\bbeta\b", COMPARES),
     ),
     Task(
         "C02",
@@ -423,6 +447,7 @@ PITFALL: list[Task] = [
         control=True,
         corrected=lambda: _within("coffee", "risk_score", None, ["age_group", "coffee"]),
         expected_verdicts=frozenset({"confirms"}),
+        target=(r"60", r"40", COMPARES),
     ),
 ]
 

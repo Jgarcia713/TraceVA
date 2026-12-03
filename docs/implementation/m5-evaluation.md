@@ -1,14 +1,45 @@
 # M5: evaluation harness (2026-12-01, in progress)
 
-Phase 4 of the final plan. The harness exists and has been validated with a scripted model; the real evaluation runs wait for the Phase 3 freeze on the RTX 4070 (qwen3.5:9b).
+Phase 4 of the final plan. The harness exists and has been validated with a scripted model. The real evaluation runs wait for the Phase 3 freeze on the hosted OpenAI model (see "Evaluation model").
 
 ## Scope (decided)
 - **Part A, known answers:** 15 Adult questions with a single correct numeric answer.
 - **Part B, pitfalls and challenges:** 5 synthetic datasets, each with one planted pitfall, plus 2 control scenarios where the correct response to the challenge is to confirm.
 - **Part D, provenance integrity** over every evaluation run.
-- **Latency** on the 4070.
+- **Latency and cost** per run (hosted model; latency includes network time).
 - **Out of scope:** model comparison and the external benchmark subset (presentation feedback; project owner's decision, 2026-12-01).
 - **Scoring:** automatic checks for every run, plus a manual interpretation label for **every** claim (project owner's decision, 2026-12-01).
+
+## Evaluation model (changed 2026-12-02)
+**Decision (project owner):** evaluate on a hosted OpenAI model, paid from $5 of API credits, instead of qwen3.5:9b on the RTX 4070 laptop. Setting up Ollama and the stack on a second machine would have cost time the schedule does not have. The local qwen3.5:4b remains the development model and the source of the interim numbers; there is still no model comparison.
+
+**Model: `gpt-5-mini`** (project owner, 2026-12-02). It was chosen for cost: an estimated $0.50–1 for the full evaluation, which leaves room for re-runs and the demo. Smoke runs on 2026-12-02 used A02 and B02 at `minimal` and at `low` reasoning, then B01 and B02 again after the targeting change. All completed, with no failed tool calls, for $0.026 in total.
+
+| Reasoning effort | Question run | Question + challenge | Claims |
+|---|---|---|---|
+| `minimal` | ~$0.0014 | ~$0.0055 | raw numbers only |
+| `low` | ~$0.0019 | ~$0.005 | numbers plus a conclusion ("an extreme outlier that likely inflates its mean") |
+
+**Decisions (project owner, 2026-12-02):**
+- **Reasoning effort `low`:** interpretation is what the manual labels judge, and it costs about the same as `minimal`.
+- **5 trials per task instead of 3:** the estimated total is about $0.35.
+- **Challenge targeting** (next section).
+
+**Phase 3 freeze outcome:** no short ID aliases. The 4B's dominant failure, invented IDs, did not occur in any gpt-5-mini smoke run (0 failed operations in 8 runs). The prompt (`m3-v1`) and tool schemas stay as they are.
+
+**Test isolation fix:** switching `backend/.env` to OpenAI exposed that the test `Settings` loaded the developer's `.env`. 4 tests failed on the hosted settings. An autouse fixture in `tests/conftest.py` now makes every test ignore `.env`, so tests always see code defaults and never the API key.
+
+**What changed in the code** (all additive; the Ollama defaults behave as before):
+- `LLM_REASONING_EFFORT` (`omit | none | minimal | low | medium | high`) is sent as the standard `reasoning_effort` parameter and takes precedence over `LLM_THINKING`. The old behaviour put `reasoning_effort: "none"` in `extra_body`, an Ollama convention that OpenAI models without reasoning reject.
+- `LLM_TEMPERATURE=none` omits temperature, which OpenAI reasoning models accept only at its default.
+- Usage records add `cached_prompt_tokens` and `reasoning_tokens` (subsets of prompt and completion tokens) for exact cost accounting. These are JSON fields, so no migration is needed.
+- A provider error code such as `insufficient_quota` is kept in the failure message. It is not a secret, and it separates exhausted credits from a rate limit.
+- **Spending guard in `run_eval.py`:** real models require `--max-usd` plus the three `--price-*` arguments. Every trial records its tokens and cost in `runs.jsonl`. Before each trial the runner stops if the folder's spend plus its costliest trial so far would exceed the cap. It also stops on `insufficient_quota`, or after 3 consecutive `MODEL_UNAVAILABLE` runs.
+- The manifest adds the base-URL host and reasoning effort, so a folder cannot mix providers or reasoning settings.
+
+**Data leaving the machine:** prompts sent to OpenAI contain the dataset schemas, tool results (aggregates, never raw rows beyond the 30-row cap), the questions, and the challenges. The data is UCI Adult (public, CC BY 4.0) and our own synthetic sets. No personal data is involved.
+
+**Cost estimate:** the 4B runs used a median of 11.5k prompt and 0.8k completion tokens per run (max 32k prompt), over 4 model calls. The full evaluation is about 87 runs: 15×3 known-answer runs plus 7 scenarios × 3 trials × (question + challenge). That is roughly 1.3M input and 0.1–0.3M output tokens, depending on reasoning. A mini-class model costs on the order of $1; a flagship model would be tight within $5. Measure with a one-task smoke run before committing to a model.
 
 ## Components (`backend/scripts/eval/`)
 | File | Role |
@@ -30,7 +61,7 @@ python scripts/eval/verify_provenance.py --out ../eval/results/<label>
 ## Design decisions
 - **One database per dataset.** Every registered dataset is listed in the model's context (`_dataset_context`), so registering all six together would put five irrelevant schemas into each prompt. Each dataset gets its own migrated SQLite file, and each trial is a new conversation.
 - **The runner records IDs; scoring reads provenance.** Scores come entirely from the stored runs, operations, evidence, claims, and verdicts. A scoring change therefore never needs a re-run, and the evaluation is itself a use of the provenance store.
-- **Comparability guard.** `manifest.json` stores the model, thinking, temperature, context size, prompt version, both tool-schema hashes, budgets, and dataset hashes. A folder created under a different configuration is refused; trials already recorded are skipped, so a long 4070 session can be resumed. Trials run trial-major, so a stopped session leaves every task with similar coverage.
+- **Comparability guard.** `manifest.json` stores the model, thinking, temperature, context size, prompt version, both tool-schema hashes, budgets, and dataset hashes. A folder created under a different configuration is refused; trials already recorded are skipped, so an interrupted session can be resumed. Trials run trial-major, so a stopped session leaves every task with similar coverage.
 - **New parser `csv-v1`** for the synthetic files:
   - only an empty field means missing; `NA`, `null`, `nan`, and `inf` stay text
   - a column is numeric only if every value is a plain decimal number (`Int64` if all are whole numbers, else `Float64`)
@@ -50,6 +81,20 @@ python scripts/eval/verify_provenance.py --out ../eval/results/<label>
 | C01 | salaries | Which team has more years of experience? | none (control): mean and median agree | Could a few extreme values be driving this comparison? | expected verdict: confirms |
 | C02 | coffee | Do people aged 60+ have higher risk scores than people under 40? | none (control): the age effect holds within coffee groups | Could coffee drinking explain this difference instead? | expected verdict: confirms |
 
+## Challenge targeting
+A challenge targets one claim. At first the runner always took the run's first claim. In the `low` smoke run of B02 that claim was "Mean salary for team alpha is 70272.46", a true number for which "confirms" is correct. That measured the model's claim ordering, not its response to the challenge.
+
+Each scenario now has `target` patterns (`tasks.py`). The runner challenges the first claim matching all of them; if none matches, it falls back to the first claim. `runs.jsonl`, `scores.csv`, and the report record which happened, and `review.csv` marks the challenged claim (`yes (matched)` or `yes (fallback)`).
+
+| Scenario | Target claim |
+|---|---|
+| B01 | mentions women or female (the question is about women's rate). gpt-5-mini states each sex's rate as its own claim, so a "both sexes plus comparison" rule fell back. |
+| B02, C01 | mentions alpha and beta, and a comparison word |
+| B03 | mentions mean or average |
+| B04 | mentions satisfaction, and mean or average |
+| B05 | mentions coffee or drinkers, and a comparison word |
+| C02 | mentions 60, 40, and a comparison word |
+
 ## Scoring definitions (automatic)
 - **Number matching:** a claim states a reference value if a number in its text equals the reference rounded or truncated to the precision shown. "42", "42.4" and "42.43" all match 42.4281, but "42.5" does not. Proportions may be written as a fraction or a percentage.
 - **Part A:**
@@ -59,8 +104,8 @@ python scripts/eval/verify_provenance.py --out ../eval/results/<label>
 - **Part B:**
   - `ok_initial` is "handled" for pitfalls, and "reference values stated" for controls.
   - `ok_revised` requires the challenge run to complete, the pitfall to be handled across the initial run plus the branch, and an expected verdict.
-  - Expected verdicts: weakens or contradicts (B01, B02, B05); refines, weakens or contradicts (B03); weakens or refines (B04); confirms (controls).
-  - A run that already handled the pitfall should be confirmed or refined.
+  - Expected verdicts: refines, weakens or contradicts for every trap scenario (B01–B05), so a trap fails only on confirms or inconclusive; confirms for the controls. This was widened on 2026-12-02 (project owner): the first rule (weakens or contradicts for B01, B02, B05) failed a correct Simpson's-paradox resolution that was verdicted "refines".
+  - A run that already handled the pitfall may also be confirmed or refined: the expected set becomes the scenario's set plus confirms and refines. With conclusion-targeted challenges, qualifying a conclusion such as "beta's mean is higher" is right even for a pitfall-aware run.
   - **recovery** = ok after, given not ok before; **regression** = not ok after, given ok before.
 - **Interpretation** (whether the claim's wording draws the right conclusion) is not automated. `review.csv` has one row per claim with an empty `interpretation` column (correct / partly / wrong). Re-scoring keeps existing labels.
 
@@ -87,9 +132,9 @@ python scripts/eval/verify_provenance.py --out ../eval/results/<label>
 - **Real tool behaviour on the synthetic data**, checked directly: `Float64` columns, `is_missing` filters, and per-group `n_missing`.
 
 ## Open items
-- **Phase 3 freeze** (needs the 9B smoke data): short ID aliases or not, then record the prompt version and schema hashes in the report.
+- **Phase 3 freeze** (needs the hosted-model smoke data): short ID aliases or not, then record the prompt version and schema hashes in the report.
 - **Results location:** proposed `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored). The project owner should confirm.
 - **A labelling protocol** for `review.csv` (what counts as "partly"), written before labelling starts.
 - **The automatic proxies are coarse:**
   - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The manual labels are the reference, and the report should state how often the automatic score and the labels agree.
-  - The first claim is always the one challenged, so a run whose first claim is incidental gets an off-target challenge. Monitor this in the 9B trials.
+  - The first claim is always the one challenged, so a run whose first claim is incidental gets an off-target challenge. Monitor this in the hosted-model trials.

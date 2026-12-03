@@ -96,6 +96,59 @@ def test_thinking_on_omits_reasoning_effort(settings: Settings) -> None:
     assert "reasoning_effort" not in seen[0]
 
 
+def capture(settings: Settings, body: dict[str, Any] | None = None) -> tuple[dict[str, Any], Any]:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        reply = completion({"role": "assistant", "content": "hi"}, "stop")
+        reply.update(body or {})
+        return httpx.Response(200, json=reply)
+
+    response = client_for(settings, handler).complete([], [])
+    return seen[0], response
+
+
+@pytest.mark.parametrize("effort", ["none", "minimal", "low"])
+def test_hosted_reasoning_effort_is_a_standard_parameter(settings: Settings, effort: str) -> None:
+    # Takes precedence over llm_thinking, and is not hidden in extra_body.
+    body, _ = capture(
+        settings.model_copy(update={"llm_reasoning_effort": effort, "llm_thinking": False})
+    )
+    assert body["reasoning_effort"] == effort
+
+
+def test_omit_sends_no_reasoning_effort_and_none_omits_temperature(settings: Settings) -> None:
+    body, _ = capture(
+        settings.model_copy(update={"llm_reasoning_effort": "omit", "llm_temperature": None})
+    )
+    assert "reasoning_effort" not in body
+    assert "temperature" not in body
+
+
+def test_cached_and_reasoning_tokens_are_recorded(settings: Settings) -> None:
+    usage = {
+        "prompt_tokens": 1000,
+        "completion_tokens": 300,
+        "total_tokens": 1300,
+        "prompt_tokens_details": {"cached_tokens": 768},
+        "completion_tokens_details": {"reasoning_tokens": 256},
+    }
+    _, response = capture(settings, {"usage": usage})
+    assert (response.cached_prompt_tokens, response.reasoning_tokens) == (768, 256)
+    _, plain = capture(settings)  # Ollama reports neither
+    assert (plain.cached_prompt_tokens, plain.reasoning_tokens) == (None, None)
+
+
+def test_exhausted_credits_are_named(settings: Settings) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        error = {"message": "You exceeded your current quota", "code": "insufficient_quota"}
+        return httpx.Response(429, json={"error": error})
+
+    with pytest.raises(LLMUnavailableError, match=r"429 \(insufficient_quota\)"):
+        client_for(settings, handler).complete([], [])
+
+
 def test_connection_error_becomes_unavailable(settings: Settings) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)

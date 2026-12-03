@@ -133,3 +133,94 @@ def test_verification_catches_tampering(tmp_path: Path, monkeypatch: pytest.Monk
     report = (out / "integrity.md").read_text(encoding="utf-8")
     assert "replay differs" in report
     assert "challenged runs unchanged after their branch**: 1 changed" in report
+
+
+def test_real_models_require_a_spending_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["run_eval", "--out", str(tmp_path / "x"), "--tasks", "B02"])
+    with pytest.raises(SystemExit):
+        run_eval.main()
+    assert not (tmp_path / "x" / "runs.jsonl").exists()
+
+
+def test_cap_stops_before_the_next_trial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out = tmp_path / "eval"
+    out.mkdir()
+    # A folder that already holds $0.9 of trials, the costliest $0.6: one more could
+    # reach $1.5, so a $1 cap stops before running anything.
+    rows = [
+        {"task": "B02", "trial": 1, "cost_usd": 0.3},
+        {"task": "C01", "trial": 1, "cost_usd": 0.6},
+    ]
+    (out / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert run_eval.spent(out / "runs.jsonl") == pytest.approx((0.9, 0.6))
+    argv = [
+        "run_eval",
+        "--out",
+        str(out),
+        "--tasks",
+        "B02",
+        "--trials",
+        "2",
+        "--smoke",
+        "--max-usd",
+        "1",
+        "--price-in",
+        "1",
+        "--price-cached",
+        "0.1",
+        "--price-out",
+        "2",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert run_eval.main() == 2
+    assert len((out / "runs.jsonl").read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_cost_arithmetic_and_stop_reasons() -> None:
+    usage = {"prompt_tokens": 10_000, "cached_prompt_tokens": 4_000, "completion_tokens": 1_000}
+
+    class FakeRun:
+        usage_json = usage
+        error_json = None
+
+    class FakeSession:
+        def __enter__(self) -> FakeSession:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def get(self, model: object, run_id: str) -> FakeRun:
+            return FakeRun()
+
+    cost = run_eval.run_cost(FakeSession, "run_x", (0.25, 0.025, 2.0))["cost_usd"]
+    # 6,000 uncached x $0.25 + 4,000 cached x $0.025 + 1,000 out x $2, per 1M tokens
+    assert cost == pytest.approx((6_000 * 0.25 + 4_000 * 0.025 + 1_000 * 2.0) / 1e6)
+    quota = {"error_message": "provider returned HTTP 429 (insufficient_quota)"}
+    assert "exhausted credits" in str(run_eval.stop_reason(quota, 1))
+    assert run_eval.stop_reason({}, 2) is None
+    assert "3 consecutive" in str(run_eval.stop_reason({"error_message": "HTTP 401"}, 3))
+
+
+@pytest.mark.parametrize(
+    ("task_id", "text", "expected"),
+    [
+        # Real gpt-5-mini claims from the smoke run (2026-12-02):
+        ("B02", "Mean salary for team alpha is 70272.46.", False),
+        ("B02", "Team beta has a higher mean salary than team alpha.", True),
+        # B01 targets the claim about women; a claim only about men must not match.
+        ("B01", "Male admission rate: 906 admitted out of 1,800 (proportion 0.503).", False),
+        ("B01", "Female admission rate: 392 admitted out of 1,450 (proportion 0.270).", True),
+        ("B01", "Women are admitted at a lower rate than men (27.0% vs 50.3%).", True),
+        ("B03", "The average wait at the north clinic is 37.3 minutes.", True),
+        ("B05", "Coffee drinkers have a higher mean risk score than non-drinkers.", True),
+        ("C02", "People aged 60+ score higher than people under 40.", True),
+        ("A02", "Men work more hours than women.", False),  # no target: never matches
+    ],
+)
+def test_challenge_targets_the_conclusion(task_id: str, text: str, expected: bool) -> None:
+    from tasks import targets
+
+    assert targets(TASKS[task_id], text) is expected
