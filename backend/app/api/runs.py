@@ -12,7 +12,7 @@ from app.agent.orchestrator import (
     UnknownClaimError,
     UnknownRunError,
 )
-from app.agent.replay import UnknownDemoQuestionError
+from app.agent.replay import UnknownDemoChallengeError
 from app.analysis.charts import ChartSpec, chart_for_evidence, claim_charts, describe_filters
 from app.api.deps import RunManagerDep, SessionDep
 from app.api.errors import ApiError
@@ -63,8 +63,8 @@ def post_challenge(
     except ChallengeNotAllowedError as exc:
         http = 409 if exc.code == "RUN_NOT_COMPLETED" else 422
         raise ApiError(http, exc.code, str(exc)) from exc
-    except UnknownDemoQuestionError as exc:
-        raise ApiError(422, "DEMO_UNKNOWN_QUESTION", str(exc)) from exc
+    except UnknownDemoChallengeError as exc:
+        raise ApiError(422, "DEMO_UNKNOWN_CHALLENGE", str(exc)) from exc
     except ConversationBusyError as exc:
         raise ApiError(
             409,

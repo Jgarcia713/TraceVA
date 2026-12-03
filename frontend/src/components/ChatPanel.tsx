@@ -42,7 +42,7 @@ export function ChatPanel(props: Props) {
 
       <div className="messages" ref={scroller}>
         {messages.length === 0 && (
-          <p className="empty">Ask a question about the Adult Income dataset (32,561 rows).</p>
+          <p className="empty">Ask a question about the registered datasets (Adult Income by default).</p>
         )}
         {messages.map((m) =>
           m.role === "user" ? (

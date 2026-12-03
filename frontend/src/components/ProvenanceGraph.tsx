@@ -9,6 +9,7 @@ import {
   ReactFlow,
   type Edge,
   type Node,
+  type NodeChange,
   type NodeProps,
   type ReactFlowInstance,
 } from "@xyflow/react";
@@ -180,12 +181,22 @@ export function ProvenanceGraph({
   const positions = useMemo(() => (visible ? layout(visible.nodes, visible.edges) : null), [visible]);
   const focusSet = useMemo(() => (graph && activeFocus ? lineage(graph, activeFocus) : null), [graph, activeFocus]);
 
+  // Node sizes React Flow has measured. The nodes below are rebuilt whenever focus or hover
+  // changes, and React Flow treats a node object it has not seen before as unmeasured
+  // unless it carries `measured`: it resets the node's handle bounds and hides it until the
+  // next resize, which never comes. Passing the sizes back keeps rebuilt nodes visible.
+  const measured = useRef(new Map<string, { width: number; height: number }>());
+  const onNodesChange = (changes: NodeChange<Node<ProvData>>[]) => {
+    for (const c of changes) if (c.type === "dimensions" && c.dimensions) measured.current.set(c.id, c.dimensions);
+  };
+
   const { nodes, edges } = useMemo(() => {
     if (!visible || !positions) return { nodes: [] as Node<ProvData>[], edges: [] as Edge[] };
     const nodes: Node<ProvData>[] = visible.nodes.map((n) => ({
       id: n.id,
       type: "prov",
       position: positions.get(n.id)!,
+      measured: measured.current.get(n.id),
       data: { node: n, selected: n.id === activeFocus, dim: focusSet !== null && !focusSet.has(n.id) },
       ariaLabel: `${n.label}: ${n.subtitle}`,
     }));
@@ -316,6 +327,7 @@ export function ProvenanceGraph({
             key={`${graph.run_id}:${show.assumption}:${show.message}:${expanded}`}
             nodes={nodes}
             edges={edges}
+            onNodesChange={onNodesChange}
             nodeTypes={NODE_TYPES}
             fitView
             fitViewOptions={fitOptions}

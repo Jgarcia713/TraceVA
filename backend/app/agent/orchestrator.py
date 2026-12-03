@@ -267,7 +267,7 @@ class AgentOrchestrator:
         claims. Earlier runs and claims are never modified.
 
         Raises UnknownRunError, UnknownClaimError, ChallengeNotAllowedError,
-        ConversationBusyError, or (replay clients) UnknownDemoQuestionError.
+        ConversationBusyError, or (replay clients) UnknownDemoChallengeError.
         """
         with self._sessions() as session:
             parent = session.get(AnalysisRun, run_id)
@@ -288,13 +288,16 @@ class AgentOrchestrator:
             conversation_id = parent.conversation_id
             lineage = self._lineage(session, run_id)
             prompt = self._challenge_prompt(session, parent, claim, text)
-        if callable(getattr(self._llm, "bind_question", None)):
-            # Replay (demo) clients replay recorded questions only; recorded challenges
-            # with ancestor-ID remapping are not supported yet.
-            raise ChallengeNotAllowedError(
-                "DEMO_CHALLENGES_UNAVAILABLE",
-                "challenges are not available in demo (replay) mode",
-            )
+            # Replay (demo) clients replay recorded challenges only: bind before the run
+            # starts (rejects anything else up front) and map the lineage's recorded IDs.
+            bind = getattr(self._llm, "bind_challenge", None)
+            if callable(bind):
+                bind(session, parent, claim, text)
+            elif callable(getattr(self._llm, "bind_question", None)):
+                raise ChallengeNotAllowedError(
+                    "DEMO_CHALLENGES_UNAVAILABLE",
+                    "challenges are not available in demo (replay) mode",
+                )
         datasets = self._dataset_context()
         return self._start_run(
             text,

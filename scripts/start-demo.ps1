@@ -21,8 +21,10 @@ function Invoke-Step($description, [scriptblock]$command) {
 Push-Location $backend
 try {
   Invoke-Step "database migration" { & .venv\Scripts\alembic upgrade head }
+  # adult for the recorded questions; admissions and salaries (committed synthetic
+  # datasets) for the recorded challenge examples.
   Invoke-Step "dataset registration (is datasets\adult\adult.data present?)" {
-    & .venv\Scripts\python scripts\register_datasets.py adult
+    & .venv\Scripts\python scripts\register_datasets.py adult admissions salaries
   }
 } finally {
   Pop-Location

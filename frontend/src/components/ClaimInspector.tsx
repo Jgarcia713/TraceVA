@@ -5,12 +5,13 @@ import {
   type ChartSpec,
   type ChildBranchOut,
   type ClaimOut,
+  type DemoInfo,
   type GraphOut,
   type RunComparison,
   type RunDetail,
 } from "../api";
 import { describeOperation, shortId } from "../format";
-import { BranchBanner, ChallengeForm, ChildBranches, ComparisonView } from "./Branches";
+import { BranchBanner, ChallengeForm, ChildBranches, ComparisonView, DemoChallenges } from "./Branches";
 import { ChartView } from "./ChartView";
 
 interface Props {
@@ -20,7 +21,8 @@ interface Props {
   charts: ChartSpec[] | null;
   graph: GraphOut | null;
   busy: boolean;
-  demoMode: boolean;
+  /** Demo mode: the recorded challenges (null when a live model answers). */
+  demoChallenges: DemoInfo["challenges"] | null;
   comparison: RunComparison | null;
   onChallenge: (claimId: string, text: string) => Promise<void>;
   onSelectRun: (runId: string, claimId?: string) => void;
@@ -35,7 +37,7 @@ export function ClaimInspector({
   charts,
   graph,
   busy,
-  demoMode,
+  demoChallenges,
   comparison,
   onChallenge,
   onSelectRun,
@@ -115,8 +117,16 @@ export function ClaimInspector({
           )}
 
           {run.status === "completed" &&
-            (demoMode ? (
-              <p className="hint">Challenges are not part of the recorded demo; they need a live model.</p>
+            (demoChallenges ? (
+              <DemoChallenges
+                key={claim.id}
+                claim={claim}
+                offers={demoChallenges.filter(
+                  (c) => c.claim_text === claim.text && c.question === run.question?.content,
+                )}
+                busy={busy}
+                onChallenge={(text) => onChallenge(claim.id, text)}
+              />
             ) : (
               <ChallengeForm key={claim.id} claim={claim} busy={busy} onChallenge={(text) => onChallenge(claim.id, text)} />
             ))}

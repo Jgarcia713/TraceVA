@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError
 
 from app.agent.model_client import LLMClient, OpenAICompatClient
-from app.agent.replay import RecordedRun, ReplayLLMClient, load_catalog
+from app.agent.replay import RecordedRun, ReplayLLMClient, load_catalog, load_challenges
 from app.agent.runner import RunManager, reconcile_interrupted_runs
 from app.api import conversations, datasets, demo, health, runs
 from app.api.errors import install_error_handling
@@ -35,14 +35,16 @@ def create_app(
     engine = create_app_engine(resolved.database_url)
     session_factory = create_session_factory(engine)
     catalog: dict[str, RecordedRun] = {}
+    challenges: list[RecordedRun] = []
     if llm_factory is not None:
         make_llm = llm_factory
     elif resolved.llm_provider == "replay":
         catalog = load_catalog(resolved.demo_catalog_path)
+        challenges = load_challenges(resolved.demo_catalog_path)
         delay = resolved.demo_step_delay_s
 
         def make_llm() -> LLMClient:
-            return ReplayLLMClient(catalog, step_delay_s=delay)
+            return ReplayLLMClient(catalog, step_delay_s=delay, challenges=challenges)
 
     else:
 
@@ -77,6 +79,7 @@ def create_app(
     app.state.api_prefix = API_PREFIX
     app.state.startup_errors = []
     app.state.demo_catalog = catalog
+    app.state.demo_challenges = challenges
 
     install_error_handling(app)
     for module in (health, datasets, conversations, runs, demo):

@@ -686,6 +686,352 @@
         "model_calls": 3,
         "failed_operations": 0
       }
+    },
+    {
+      "source_run_id": "run_e0510989a75e481cacbd7004cf00c34e",
+      "question": "Are women admitted at a lower rate than men?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_X5Uvws8ceuLkP1tUCGaxCHYP",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_6b892e3c0aca4d558530d322db22c81c\",\"columns\":[\"admitted\"],\"group_by\":[\"sex\"],\"metrics\":[\"proportions\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_jXVd23o5ETxYpAVQ97tzZ5vW",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"Admission rates by sex in the dataset (counts and proportions).\",\"claims\":[{\"text\":\"Male applicants: 906 admitted out of 1800 (proportion admitted = 0.5033333333).\",\"evidence_ids\":[\"ev_d050043b17a846adafa6dc58a2428590\"]},{\"text\":\"Female applicants: 392 admitted out of 1450 (proportion admitted = 0.2703448276).\",\"evidence_ids\":[\"ev_d050043b17a846adafa6dc58a2428590\"],\"caveats\":[\"This is an observational tabular dataset; these are associations, not causal effects.\"]}],\"caveats\":[\"No missing values in the admitted or sex columns in this view (rows shown). The result is limited to the registered dataset view provided; subgroup or department-level differences were not analyzed here.\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_d050043b17a846adafa6dc58a2428590",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "admissions",
+          "source_id": "src_57092b29756b4a17a1ed895b2e9aa2d3",
+          "root_view_id": "view_6b892e3c0aca4d558530d322db22c81c"
+        }
+      ],
+      "claim_ids": [
+        "clm_762f40ff551b409bbcc8b5e855fd7b54",
+        "clm_ff80ec7076a84f2ba7bad77c051931bf"
+      ],
+      "recorded": {
+        "wall_s": 12.8,
+        "model_calls": 2,
+        "failed_operations": 0
+      }
+    },
+    {
+      "source_run_id": "run_646eca6185a94f26921361481d300500",
+      "question": "Which team is paid more, alpha or beta?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_IK3CcahKVnrmnjfd4FDagzDt",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_1250eee9964d41dabb12feec8ded5483\",\"columns\":[\"salary\"],\"group_by\":[\"team\"],\"metrics\":[\"mean\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_mWESxFUOutikIfINXroHFf1B",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"Mean salaries by team and which team is paid more, based on the dataset view.\", \"claims\":[{\"text\":\"Mean salary for team beta is 81775.45853658537.\",\"evidence_ids\":[\"ev_629aa6f6c6ef4025aa2484bf9d3ffb82\"],\"caveats\":[\"No missing salary values in these groups (n_missing = 0).\"]},{\"text\":\"Mean salary for team alpha is 70272.46.\",\"evidence_ids\":[\"ev_629aa6f6c6ef4025aa2484bf9d3ffb82\"],\"caveats\":[\"No missing salary values in these groups (n_missing = 0).\"]},{\"text\":\"Team beta is paid more on average than team alpha (81775.45853658537 > 70272.46).\",\"evidence_ids\":[\"ev_629aa6f6c6ef4025aa2484bf9d3ffb82\"],\"caveats\":[\"This is an observational comparison of group means; it does not imply causation.\"]}],\"caveats\":[\"Analysis is limited to the provided dataset view of 405 rows; results apply only to these rows.\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_629aa6f6c6ef4025aa2484bf9d3ffb82",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "salaries",
+          "source_id": "src_e83591bc663443679fbdebf41744f31a",
+          "root_view_id": "view_1250eee9964d41dabb12feec8ded5483"
+        }
+      ],
+      "claim_ids": [
+        "clm_17074e109a904a1c967faf5b027a2e59",
+        "clm_146fa6c0bfee4c00a391eb27ddbb16e9",
+        "clm_a4c4d5b23938479eae63cbe97a628e9c"
+      ],
+      "recorded": {
+        "wall_s": 7.2,
+        "model_calls": 2,
+        "failed_operations": 0
+      }
+    },
+    {
+      "source_run_id": "run_b62da892941643b2962fd513a880c714",
+      "question": "Which team has more years of experience, alpha or beta?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_ZJF9lAMSOa6KloASQ9CFm9Kj",
+              "name": "inspect_dataset",
+              "arguments": "{\"source_id\":\"src_e83591bc663443679fbdebf41744f31a\"}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_nNm4MrzQVhctLS0LLvEJbtsp",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_1250eee9964d41dabb12feec8ded5483\",\"columns\":[\"years_experience\"],\"group_by\":[\"team\"],\"metrics\":[\"mean\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_Z5hRba48tQjhVXTrmea1Xfgd",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"Comparison of mean years_experience by team.\",\"claims\":[{\"text\":\"Team alpha has a higher mean years_experience (8.1) than team beta (6.048780487804878).\",\"evidence_ids\":[\"ev_7d8f7a7ee773412ea9d2f268c76e51b6\"]}],\"caveats\":[\"Means are group averages; individual values vary. The dataset has no missing values in these columns (per inspection).\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_8fa719b1065b47f9b8302479c690eb67",
+          "output_ids": []
+        },
+        {
+          "evidence_id": "ev_7d8f7a7ee773412ea9d2f268c76e51b6",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "salaries",
+          "source_id": "src_e83591bc663443679fbdebf41744f31a",
+          "root_view_id": "view_1250eee9964d41dabb12feec8ded5483"
+        }
+      ],
+      "claim_ids": [
+        "clm_806f36dffaf346d19a1abdcbedacb52e"
+      ],
+      "recorded": {
+        "wall_s": 11.4,
+        "model_calls": 3,
+        "failed_operations": 0
+      }
+    }
+  ],
+  "challenges": [
+    {
+      "source_run_id": "run_ccca89dde22d46bb9fa20685e042145d",
+      "question": "Could the departments people apply to explain this difference?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_JrHeA1vWdk0TZADzdwU81Jph",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_6b892e3c0aca4d558530d322db22c81c\",\"columns\":[\"admitted\"],\"group_by\":[\"sex\",\"department\"],\"metrics\":[\"proportions\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_Jktx3hYt7XZ6cn2t3LV7q8Eb",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"The numeric claim about female admissions is correct, but department choice explains the aggregate difference: within each department women have equal or higher admission rates, yet women applied disproportionately to lower-admitting departments, producing the lower overall female admission rate.\", \"claims\":[{\"text\":\"Female applicants: 392 admitted out of 1450 (proportion admitted = 0.2703448276).\",\"evidence_ids\":[\"ev_d050043b17a846adafa6dc58a2428590\"]},{\"text\":\"Within department A, female admission rate = 0.7 (70%: 70 of 100) versus male = 0.62 (496 of 800).\",\"evidence_ids\":[\"ev_4cdfa44f06894adcbb0caaf04d5b941b\"]},{\"text\":\"Within department B, female admission rate = 0.68 (34 of 50) versus male = 0.6 (300 of 500).\",\"evidence_ids\":[\"ev_4cdfa44f06894adcbb0caaf04d5b941b\"]},{\"text\":\"Within department C, female admission rate = 0.34 (204 of 600) versus male = 0.3 (90 of 300).\",\"evidence_ids\":[\"ev_4cdfa44f06894adcbb0caaf04d5b941b\"]},{\"text\":\"Within department D, female admission rate = 0.12 (84 of 700) versus male = 0.1 (20 of 200).\",\"evidence_ids\":[\"ev_4cdfa44f06894adcbb0caaf04d5b941b\"]},{\"text\":\"Women applied disproportionately to lower-admitting departments: 1300 of 1450 female applicants applied to departments C and D (600 to C and 700 to D).\",\"evidence_ids\":[\"ev_4cdfa44f06894adcbb0caaf04d5b941b\"],\"caveats\":[\"Counts are the n_rows reported per sex and department in the view.\"]}],\"caveats\":[\"This is an observational dataset (associations, not causal effects).\",\"Analysis is limited to the registered dataset view; other covariates were not examined.\"],\"verdict_kind\":\"refines\",\"verdict_rationale\":\"The challenged numeric claim is supported (ev_d050043b17a846adafa6dc58a2428590), but departmental breakdown (ev_4cdfa44f06894adcbb0caaf04d5b941b) shows women had equal-or-higher admission rates within every department while being concentrated in lower-admitting departments, which explains the lower overall female admission rate.\"}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_4cdfa44f06894adcbb0caaf04d5b941b",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "admissions",
+          "source_id": "src_57092b29756b4a17a1ed895b2e9aa2d3",
+          "root_view_id": "view_6b892e3c0aca4d558530d322db22c81c"
+        }
+      ],
+      "claim_ids": [
+        "clm_431162a691f14ffe99fc56e90cefe4f0",
+        "clm_2650eb8cc07d4e8796ce1a2754231957",
+        "clm_6ff7f3387e304bb2b539ddac7658e057",
+        "clm_362c62c3ab6b491d9a4c604a24ae262c",
+        "clm_ace08807100c47a0a92f2f291d5a3d80",
+        "clm_cf68038de9674d92880e0932e223d33c"
+      ],
+      "parent_source_run_id": "run_e0510989a75e481cacbd7004cf00c34e",
+      "target_claim_index": 1,
+      "target_claim_text": "Female applicants: 392 admitted out of 1450 (proportion admitted = 0.2703448276).",
+      "recorded": {
+        "wall_s": 30.5,
+        "model_calls": 2,
+        "failed_operations": 0
+      }
+    },
+    {
+      "source_run_id": "run_4b248d08fae04b94a9e801e1db2247a4",
+      "question": "Could a few extreme salaries be driving this comparison?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_jjW4vS9HWopFOtywYZR8yp27",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_1250eee9964d41dabb12feec8ded5483\",\"columns\":[\"salary\"],\"group_by\":[\"team\"],\"metrics\":[\"median\",\"min\",\"max\",\"std\",\"mean\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_jq1Xyk7dqVMmCITvemaLFZky",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"The dataset's means show beta > alpha, but beta's distribution has a much larger max and standard deviation and a lower median than alpha, so a few extreme high beta salaries appear to be inflating its mean. This weakens the original claim that beta is paid more on average.\",\"claims\":[{\"text\":\"Mean salary for team beta is 81775.45853658537.\",\"evidence_ids\":[\"ev_629aa6f6c6ef4025aa2484bf9d3ffb82\"]},{\"text\":\"Mean salary for team alpha is 70272.46.\",\"evidence_ids\":[\"ev_629aa6f6c6ef4025aa2484bf9d3ffb82\"]},{\"text\":\"Beta median salary is 65900.0 and alpha median salary is 70908.0.\",\"evidence_ids\":[\"ev_67ac2e74c1624dd59254bef72f03a597\"]},{\"text\":\"Beta salary max is 900000.0 (std 105376.3437919782); alpha salary max is 88532.0 (std 8135.008033612178).\",\"evidence_ids\":[\"ev_67ac2e74c1624dd59254bef72f03a597\"],\"caveats\":[\"Standard deviation and max indicate dispersion but do not prove which specific rows are outliers without row-level inspection.\"]}],\"caveats\":[\"Analysis is limited to the provided dataset view of 405 rows.\",\"This is an observational comparison of group summaries; associations do not imply causation.\"],\"verdict_kind\":\"weakens\",\"verdict_rationale\":\"Although the mean salary is higher for beta (81775.4585 > 70272.46, ev_629aa6...), beta's median is lower (65900.0 vs 70908.0) and beta has a very large max (900000.0) and standard deviation (105376.34), suggesting a few extreme beta salaries are inflating its mean (ev_67ac2e74c1624dd59254bef72f03a597).\"}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_67ac2e74c1624dd59254bef72f03a597",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "salaries",
+          "source_id": "src_e83591bc663443679fbdebf41744f31a",
+          "root_view_id": "view_1250eee9964d41dabb12feec8ded5483"
+        }
+      ],
+      "claim_ids": [
+        "clm_a28362a5594f4d9ba619bd92f218b1f9",
+        "clm_16ba768e7aac40a0ac92f88edb972adf",
+        "clm_a7a937d2b1cf458c9a094ca952d5373d",
+        "clm_dbef4a3145bf42cba1666667fb8d08e3"
+      ],
+      "parent_source_run_id": "run_646eca6185a94f26921361481d300500",
+      "target_claim_index": 2,
+      "target_claim_text": "Team beta is paid more on average than team alpha (81775.45853658537 > 70272.46).",
+      "recorded": {
+        "wall_s": 14.3,
+        "model_calls": 2,
+        "failed_operations": 0
+      }
+    },
+    {
+      "source_run_id": "run_e014da1adb4041ff86a5e88ded45c0ac",
+      "question": "Could a few extreme values be driving this comparison?",
+      "model": "gpt-5-mini",
+      "prompt_version": "m3-v1",
+      "steps": [
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_NFy2JDNWsNTbzZurEW7dlpsk",
+              "name": "summarize",
+              "arguments": "{\"view_id\":\"view_1250eee9964d41dabb12feec8ded5483\",\"columns\":[\"years_experience\"],\"group_by\":[\"team\"],\"metrics\":[\"mean\",\"median\",\"std\",\"min\",\"max\"]}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        },
+        {
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_b7SdsUyhdEGEPQgZBeksWfiF",
+              "name": "submit_answer",
+              "arguments": "{\"explanation\":\"The challenged claim is confirmed: team alpha has higher average years_experience than team beta, and this difference is not driven solely by a few extreme values (medians and spreads are consistent with the mean difference).\",\"claims\":[{\"text\":\"Mean years_experience: team alpha = 8.1, team beta = 6.048780487804878.\",\"evidence_ids\":[\"ev_7d8f7a7ee773412ea9d2f268c76e51b6\",\"ev_0ec67cc795304777a3fd262f5d947851\"]},{\"text\":\"Median years_experience: team alpha = 8.0, team beta = 6.0.\",\"evidence_ids\":[\"ev_0ec67cc795304777a3fd262f5d947851\"]},{\"text\":\"Standard deviation of years_experience: team alpha = 2.4597258498217656, team beta = 2.568199372187386.\",\"evidence_ids\":[\"ev_0ec67cc795304777a3fd262f5d947851\"]},{\"text\":\"Observed ranges: team alpha min = 3.0 and max = 16.0; team beta min = 0.0 and max = 14.0.\",\"evidence_ids\":[\"ev_0ec67cc795304777a3fd262f5d947851\"]}],\"caveats\":[\"This is an observational comparison of group summaries (association, not causation).\",\"No missing values in years_experience for either team (n_alpha=200, n_beta=205) per the summaries.\",\"Although beta has a value of 0.0 and alpha has a larger maximum, the median difference (8.0 vs 6.0) and similar standard deviations indicate the mean gap is not explained solely by a few extreme values.\"],\"verdict_kind\":\"confirms\",\"verdict_rationale\":\"Both the mean and median for team alpha exceed those for team beta (means 8.1 vs 6.0488; medians 8.0 vs 6.0), and standard deviations are similar, so the original claim is supported by the data (evidence ev_7d8f7a7ee773412ea9d2f268c76e51b6 and ev_0ec67cc795304777a3fd262f5d947851).\"}"
+            }
+          ],
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "op_ids": [
+        {
+          "evidence_id": "ev_0ec67cc795304777a3fd262f5d947851",
+          "output_ids": []
+        }
+      ],
+      "datasets": [
+        {
+          "name": "salaries",
+          "source_id": "src_e83591bc663443679fbdebf41744f31a",
+          "root_view_id": "view_1250eee9964d41dabb12feec8ded5483"
+        }
+      ],
+      "claim_ids": [
+        "clm_bb818d93a5094888b3051ab7ab9b8394",
+        "clm_3655eb5945164247884aa40945d716e5",
+        "clm_ba3b9b5a4da94945b8f5fb8f7e6b9c19",
+        "clm_0db10d7a6cde45968b3ba3ad8a576bad"
+      ],
+      "parent_source_run_id": "run_b62da892941643b2962fd513a880c714",
+      "target_claim_index": 0,
+      "target_claim_text": "Team alpha has a higher mean years_experience (8.1) than team beta (6.048780487804878).",
+      "recorded": {
+        "wall_s": 12.2,
+        "model_calls": 2,
+        "failed_operations": 0
+      }
     }
   ]
 }

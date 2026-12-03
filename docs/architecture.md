@@ -2,12 +2,15 @@
 
 The design target is `docs/TRACEVA_BACKEND_CONTEXT.md`. This document describes what currently exists; decisions and their rationale are in `docs/decisions/`.
 
-**Status:** Milestones 0–3 complete (2026-11-23): agent runs over HTTP with polling, persisted timeline and assumptions, computed provenance graph. Challenge branches (M4) are not built yet. The agent runs from the CLI only. Timeline events, assumptions, the provenance graph API, HTTP endpoints for asking questions, and challenge branches are not built yet.
+**Status (2026-12-03):**
+- **Built:** milestones M0–M4 (agent over HTTP, timeline, assumptions, computed provenance graph, challenge branches with verdicts and compare), the graph rework, and the M5 evaluation harness with its first full run (gpt-5-mini).
+- **Remaining:** the human labels for the evaluation, and the final report and demo (Phase 5).
 
 ## Components
 
 ```text
-scripts/ask.py ──► app/agent/orchestrator.py ──► LLMClient (OpenAI SDK → Ollama /v1)
+scripts/ask.py ──► app/agent/orchestrator.py ──► LLMClient (OpenAI SDK → Ollama /v1 or a hosted
+                         │                     OpenAI-compatible API; replay in demo mode)
                          │   prompts.py, tool_registry.py (schemas, hash, execute)
                          ▼
 FastAPI (app/main.py)  see "HTTP API" below; runs execute in background threads
@@ -43,6 +46,10 @@ datasets/ (gitignored raw files, hash-pinned)
 | `GET /evidence/{id}` | Full stored result of an operation |
 | `GET /conversations/{id}/timeline?after&limit` | Ordered events (cursor pagination by `sequence_no`) |
 | `GET /messages/{id}/related` | Chat selection → the run's entity IDs grouped by type, plus event sequence numbers |
+| `POST /runs/{id}/challenges` | Challenge one claim of a completed run: **202**, a child run (branch) in the same conversation (M4, ADR-006) |
+| `GET /runs/{a}/compare/{b}` | Deterministic comparison of a run and one of its branches |
+| `GET /evidence/{id}/chart`, `GET /claims/{id}/charts` | Chart specs derived by the backend from evidence |
+| `GET /demo` | Demo mode: recorded questions and recorded challenges that can be replayed |
 
 Runtime rules:
 - **Background execution:** a `ThreadPoolExecutor` (`MAX_CONCURRENT_RUNS`, default 1, because a local model serves one request at a time). Budgets start when a run begins executing, not while it is queued; a queued run is still shown as `running`. On shutdown, running runs stop at their next step (`INTERRUPTED`).
@@ -103,7 +110,7 @@ IDs are type-prefixed UUIDs (`src_…`, `view_…`). Timestamps are timezone-awa
 
 - First load including hashing and parsing: about 0.07 s. `summarize` grouped by `sex`: about 0.01 s. Grouped by `fnlwgt` (21,648 groups, truncated to 30): about 0.14 s, with a 5.7 KB JSON payload.
 
-## Status and next steps (updated 2026-11-23)
+## Status and next steps (updated 2026-12-03)
 
 **Done:** M0–M3 (`main`), plus `create_view`. 178 tests; real-model runs are documented in `docs/implementation/`. The second code review of M3 led to 10 fixes (see `docs/implementation/m3b-http-api.md`).
 
@@ -115,13 +122,14 @@ IDs are type-prefixed UUIDs (`src_…`, `view_…`). Timestamps are timezone-awa
 
 See `docs/implementation/demo-prototype.md`.
 
-**Next milestones:**
-1. **M4, challenge branches:** a user challenge on a claim creates a child run (`parent_run_id`) whose citation scope includes the parent's evidence. Revised claims link to the claims they revise, and a compare endpoint reports changed methods and results. Backend method caveats are natural challenge targets.
-2. **M5, evaluation (harness built, real runs pending):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on one hosted OpenAI model (changed 2026-12-02 from qwen3.5:9b on the RTX 4070). Model comparison and the external benchmark were dropped (2026-12-01). See `docs/implementation/m5-evaluation.md`.
+**Milestones after M3:**
+1. **M4, challenge branches (done 2026-12-01; ADR-006):** a user challenge on a claim creates a child run (`parent_run_id`) whose citation scope includes the parent's evidence. Revised claims link to the claims they revise, a required verdict states the relation to the challenged claim, and a compare endpoint reports changed methods and results.
+2. **M5, evaluation (full run done 2026-12-02; human labels in progress):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on gpt-5-mini (reasoning effort low; changed 2026-12-02 from qwen3.5:9b on the RTX 4070). Results are in `eval/results/gpt-5-mini-low/`, and the labelling protocol is `docs/implementation/m5-labelling-protocol.md`. Model comparison and the external benchmark were dropped (2026-12-01). See `docs/implementation/m5-evaluation.md`.
+3. **Phase 5:** the final report (`docs/reports/final-evaluation.md`) and demo. The demo catalog now includes recorded gpt-5-mini challenges (`docs/implementation/demo-prototype.md`).
 
 **Open items to measure or decide:**
 - **Provenance graph panel rework: done (Phase 2, 2026-12-01).** See `docs/implementation/graph-rework.md`.
-- Invented IDs are the dominant model failure (12 of 14 failed operations): monitor, then consider short run-scoped aliases (`docs/implementation/create-view.md`).
+- Invented IDs were the dominant qwen3.5:4b failure (12 of 14 failed operations). gpt-5-mini made none in the smoke runs, so no ID aliases were added (Phase 3 decision, `docs/implementation/m5-evaluation.md`).
 - Claim-number checks against evidence; model-derived arithmetic such as differences; rounding-tolerant matching.
 - Per-claim caveat fill rate per model (qwen3.5:4b wrote none).
 - The `httpx` deprecation in Starlette's test client; setup not yet verified on the second laptop.

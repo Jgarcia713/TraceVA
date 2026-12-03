@@ -1,4 +1,4 @@
-"""Demo mode metadata: which recorded questions can be replayed."""
+"""Demo mode metadata: which recorded questions and challenges can be replayed."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pydantic import BaseModel
 router = APIRouter(tags=["demo"])
 
 NOTICE = (
-    "Demo mode: model responses are replayed from recorded runs of a real local model "
-    "(qwen3.5:4b). Tool execution, evidence, citation checks, assumptions, and the "
-    "provenance graph are computed live on the real data."
+    "Demo mode: model responses are replayed from recorded runs of real models (each "
+    "recorded question names its original model). Tool execution, evidence, citation "
+    "checks, assumptions, and the provenance graph are computed live on the real data."
 )
 
 
@@ -23,15 +23,30 @@ class DemoQuestion(BaseModel):
     recorded_failed_operations: int | None = None
 
 
+class DemoChallenge(BaseModel):
+    """A recorded challenge, offered on the claim with text `claim_text` in a run started
+    by `question` (a question, or a challenge's text for a challenge run). Claim texts
+    replay verbatim, so they identify the claim."""
+
+    question: str
+    claim_text: str
+    challenge: str
+    original_model: str
+
+
 class DemoInfo(BaseModel):
     enabled: bool
     notice: str | None
     questions: list[DemoQuestion]
+    challenges: list[DemoChallenge] = []
 
 
 @router.get("/demo", response_model=DemoInfo)
 def demo_info(request: Request) -> DemoInfo:
     catalog = request.app.state.demo_catalog
+    challenges = request.app.state.demo_challenges
+    # Recorded run -> the text that started it (a challenge's text, for challenge runs).
+    questions = {r.source_run_id: r.question for r in [*catalog.values(), *challenges]}
     return DemoInfo(
         enabled=bool(catalog),
         notice=NOTICE if catalog else None,
@@ -45,5 +60,15 @@ def demo_info(request: Request) -> DemoInfo:
                 recorded_failed_operations=r.recorded.get("failed_operations"),
             )
             for r in catalog.values()
+        ],
+        challenges=[
+            DemoChallenge(
+                question=questions[c.parent_source_run_id],
+                claim_text=c.target_claim_text or "",
+                challenge=c.question,
+                original_model=c.model,
+            )
+            for c in challenges
+            if c.parent_source_run_id in questions
         ],
     )

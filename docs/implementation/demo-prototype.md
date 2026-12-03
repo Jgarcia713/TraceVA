@@ -92,3 +92,27 @@ An independent review of the prototype branch found 10 issues (5 important); all
 - The Plotly chunk is still 1.1 MB, loaded on first chart.
 - No frontend tests yet; types are checked with `tsc` and the build passes.
 - Replay timing (0.6 s per step) is a display choice and says nothing about real model latency (median 162 s per question on the CPU laptop).
+
+## Recorded challenges in demo mode (Phase 5, 2026-12-03)
+Demo mode previously refused every challenge (`DEMO_CHALLENGES_UNAVAILABLE`), so the final demo could not show challenge → branch → compare without a live model. It now replays recorded challenges.
+
+- **What is replayable:** a challenge is offered only on a live run that was itself replayed from the recorded parent, on the claim at the same position, with the exact recorded text. Anything else fails up front with **422 `DEMO_UNKNOWN_CHALLENGE`** (`ReplayLLMClient.bind_challenge`, called from `start_challenge`).
+- **ID mapping:** the challenge brief and the recorded answer cite the PARENT's evidence, views, and claims. The live parent and every live ancestor are aligned with their recordings by order: operations by `sequence_no` (evidence and output IDs), and claims by `sequence_no`. This is the same alignment rule as within a run. If a live ancestor does not match its recording (different operation or claim count), the challenge is refused instead of guessing. Replay never bypasses validation: the citation scope, revision targets, and the verdict/revision-kind rule are all checked live.
+- **Catalog:** `RecordedRun` gains `claim_ids` and, for challenges, `parent_source_run_id`, `target_claim_index`, and `target_claim_text`. The catalog has an optional `challenges` list, so version 1 catalogs still load. `export_demo.py` gains `--db` (the evaluation databases) and `--append`, and exports a challenge together with its whole parent chain.
+- **Added runs** (gpt-5-mini, reasoning effort low, from `eval/results/gpt-5-mini-low/`; chosen because they had no failed operations and a challenge aimed at the intended claim):
+
+  | Scenario | Question | Challenge | Verdict |
+  |---|---|---|---|
+  | B01 trial 1, Simpson's paradox | Are women admitted at a lower rate than men? | Could the departments people apply to explain this difference? | refines |
+  | B02 trial 3, salary outliers | Which team is paid more, alpha or beta? | Could a few extreme salaries be driving this comparison? | weakens |
+  | C01 trial 5, control | Which team has more years of experience, alpha or beta? | Could a few extreme values be driving this comparison? | confirms |
+
+  The 8 original qwen3.5:4b entries are unchanged. `start-demo.ps1` now also registers the committed `admissions` and `salaries` datasets.
+- **API and UI:** `GET /demo` lists `challenges` (`question`, `claim_text`, `challenge`, `original_model`). In demo mode the claim inspector offers a button per recorded challenge on the matching claim (same claim text in a run started by the same question or challenge), instead of the free-text form. The demo notice no longer names a single model.
+- **Verification:**
+  - 3 new tests (`tests/integration/test_replay.py`):
+    - a recorded challenge replays with parent evidence, view, and claim IDs mapped (it cites the live parent's evidence, never the recorded one, and its `REVISES` link targets the live claim)
+    - unrecorded text and a parent that was not replayed are refused
+    - the demo API offers the challenge and replays it over HTTP, refusing other text with `DEMO_UNKNOWN_CHALLENGE`
+  - **Fresh database:** the 3 questions and 3 challenges replayed with claim texts and verdicts identical to the original runs, with no failed operations. All 8 qwen questions still complete with 3 datasets registered.
+  - **Browser:** B01 question → claim → recorded challenge → branch with verdict `refines`, rationale IDs mapped to the live parent's evidence, and the branch graph rendered. No console errors.

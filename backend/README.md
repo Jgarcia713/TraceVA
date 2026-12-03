@@ -102,7 +102,22 @@ Interactive docs: http://127.0.0.1:8000/docs
 ```powershell
 ..\scripts\start-demo.ps1                      # replay backend + frontend, separate demo.db
 python scripts/export_demo.py run_... run_...  # rebuild demo/catalog.json from real runs
+python scripts/export_demo.py run_... --db sqlite:///../eval/results/<label>/db/<dataset>.db --append
+                                               # add runs or challenges (with their parents)
 python scripts/report_runs.py --csv runs.csv   # per-run metrics from the provenance DB
 ```
 
-`LLM_PROVIDER=replay` replays recorded model responses; tools, evidence, and provenance are computed live. Questions outside the catalog are rejected (422). Details: `../docs/implementation/demo-prototype.md`.
+`LLM_PROVIDER=replay` replays recorded model responses; tools, evidence, and provenance are computed live. Questions and challenges outside the catalog are rejected (422). Details: `../docs/implementation/demo-prototype.md`.
+
+## Evaluation (Milestone 5)
+
+```powershell
+python scripts/eval/run_eval.py --out ../eval/results/<label> --smoke     # scripted model, no API
+python scripts/eval/run_eval.py --out ../eval/results/<label> --trials 5 `
+    --max-usd 3 --price-in 0.25 --price-cached 0.025 --price-out 2.0  # real model: cap required
+python scripts/eval/score.py --out ../eval/results/<label>
+python scripts/eval/verify_provenance.py --out ../eval/results/<label>
+python scripts/eval/label_sheet.py blind --out ../eval/results/<label>   # manual labels
+```
+
+Method and results: `../docs/implementation/m5-evaluation.md`. The hosted-model API key belongs only in `backend/.env` (untracked); it is held as a secret and never logged.

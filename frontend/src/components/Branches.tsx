@@ -1,7 +1,16 @@
 // Challenge branches (M4): the challenge form, the branch banner, a run's child branches,
 // and the comparison of a run with one of its branches.
 import { useId, useRef, useState, type FormEvent } from "react";
-import type { ChildBranchOut, ClaimOut, Measure, MethodSignature, RunComparison, RunDetail, VerdictOut } from "../api";
+import type {
+  ChildBranchOut,
+  ClaimOut,
+  DemoInfo,
+  Measure,
+  MethodSignature,
+  RunComparison,
+  RunDetail,
+  VerdictOut,
+} from "../api";
 import { shortId } from "../format";
 
 const VERDICT_TEXT: Record<VerdictOut["kind"], string> = {
@@ -155,6 +164,68 @@ export function ChallengeForm({
         {pending ? "Starting challenge…" : "Challenge claim"}
       </button>
     </form>
+  );
+}
+
+/** Demo mode: replay a recorded challenge of this claim (free text needs a live model). */
+export function DemoChallenges({
+  claim,
+  offers,
+  busy,
+  onChallenge,
+}: {
+  claim: ClaimOut;
+  offers: DemoInfo["challenges"];
+  busy: boolean;
+  onChallenge: (text: string) => Promise<void>;
+}) {
+  const headingId = useId();
+  const [pending, setPending] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  if (offers.length === 0)
+    return <p className="hint">No recorded challenge for this claim; new challenges need a live model.</p>;
+
+  const start = async (text: string) => {
+    if (pending) return;
+    setPending(text);
+    setServerError(null);
+    try {
+      await onChallenge(text);
+    } catch (e) {
+      setServerError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <section className="challenge-form" aria-labelledby={headingId}>
+      <h3 id={headingId}>Challenge this claim (recorded)</h3>
+      <p className="hint">
+        Demo mode replays a challenge recorded with {offers[0].original_model}. The agent's verdict on “
+        {claim.text.slice(0, 60)}
+        {claim.text.length > 60 ? "…" : ""}” is replayed; tools, evidence, and checks run live. The original analysis
+        is kept unchanged.
+        {busy && " Wait for the current analysis to finish before challenging."}
+      </p>
+      {serverError && (
+        <p className="error-banner" role="alert">
+          {serverError}
+        </p>
+      )}
+      {offers.map((offer) => (
+        <button
+          key={offer.challenge}
+          type="button"
+          className="primary"
+          disabled={pending !== null || busy}
+          onClick={() => start(offer.challenge)}
+        >
+          {pending === offer.challenge ? "Starting challenge…" : `Challenge: “${offer.challenge}”`}
+        </button>
+      ))}
+    </section>
   );
 }
 

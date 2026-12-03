@@ -37,7 +37,7 @@ The research question asks how users can **challenge and refine** agent conclusi
 ## Consequences
 - Challenge runs have their own tool-schema hash (`tool_schema_hash(challenge=True)`); both hashes belong in M5 metadata.
 - A verdict is the model's interpretation. M5 must score it against ground truth, never treat it as one.
-- Demo replay cannot replay a challenge whose text is not in the catalog (422 `DEMO_UNKNOWN_QUESTION`); extending the catalog is Phase 5 work.
+- Demo replay replays recorded challenges only (Phase 5, 2026-12-03): the same claim, in a run replayed from the recorded parent, with the exact recorded text. Anything else gets 422 `DEMO_UNKNOWN_CHALLENGE`. See `docs/implementation/demo-prototype.md`.
 
 ## Verification
 - `tests/integration/test_challenges.py`: branch creation with the parent snapshot unchanged (brief §10D), confirm via parent evidence, weaken with new evidence and a `REVISES` link, required verdict, sibling evidence rejected, chained challenge citing a grandparent, revision targets validated, error paths, a deterministic compare, and the HTTP flow (215 backend tests in total after both review rounds below).
@@ -54,7 +54,7 @@ The research question asks how users can **challenge and refine** agent conclusi
   - This note replaces the nested-verdict wording.
 - **Second review of the M4 branch: 7 findings, all fixed with regression tests.**
   - `ClaimOut.cited_operations` lists the operation behind each cited evidence, including evidence from ancestor runs, which the UI previously labelled "?".
-  - **Demo (replay) mode rejects challenges up front** with `DEMO_CHALLENGES_UNAVAILABLE`, and the UI says so instead of showing the form. Replaying recorded challenges (ancestor-ID remapping) is Phase 5 work.
+  - **Demo (replay) mode rejects challenges up front** with `DEMO_CHALLENGES_UNAVAILABLE`, and the UI says so instead of showing the form. Replaying recorded challenges (ancestor-ID remapping) is Phase 5 work. *(Superseded 2026-12-03: recorded challenges now replay; see Consequences.)*
   - Graph snapshots show parent and child run status as of the snapshot.
   - The invalid-citation hint lists at most 20 IDs (this run plus the evidence shown in the brief), with `valid_count`.
   - The follow-up history describes a challenge turn as `Challenge of the claim "...": <text> (verdict: X)`.

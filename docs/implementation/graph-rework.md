@@ -70,6 +70,14 @@ M4 added branches, verdicts, and revisions, which made the graph denser still.
   - clicking the claim node at event 24 of 25 kept the snapshot
   - no console errors
 
+## Fix (2026-12-03): graph blank after the focus changes
+Found during the Phase 5 demo walkthrough. After a challenge branch opened, the graph panel was empty, although the API returned all nodes. Every node was in the DOM with `visibility: hidden`.
+
+- **Cause:** the `nodes` memo rebuilds every node object whenever focus or edge hover changes, and the nodes are controlled without `onNodesChange`. In `@xyflow/react` 12.3.6, `adoptUserNodes` treats a node object it has not seen as unmeasured unless the object carries `measured`. It resets the size and handle bounds, and the node stays hidden until its next resize, which never comes, because the DOM size did not change. A focus change after mount, such as the challenged claim becoming focused in a new branch, hid the whole graph. Earlier walkthroughs focused the claim before the graph mounted, so they did not hit this.
+- **Fix:** `onNodesChange` records React Flow's `dimensions` changes in a ref, and rebuilt nodes pass them back as `measured`. The nodes stay controlled and non-draggable.
+- **Verified in the browser:** the same flow shows all 18 nodes and 12 edges, with none hidden, and fit view frames the branch. `tsc` and `vite build` pass.
+- **Not covered by automated tests:** there are no frontend tests in this project.
+
 ## Known limitations
 - Evidence cited from an ancestor run appears without that run's operations, so its lineage stops at the evidence node, which is labelled "earlier run".
 - With many nodes, the full overview is still small at the default panel width; the lineage fit and "Expand graph" are the intended reading modes.

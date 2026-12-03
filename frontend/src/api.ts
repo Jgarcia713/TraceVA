@@ -209,6 +209,13 @@ export interface DemoInfo {
     recorded_model_calls: number | null;
     recorded_failed_operations: number | null;
   }[];
+  /** Recorded challenges: offered on the claim with `claim_text` in a run started by `question`. */
+  challenges: {
+    question: string;
+    claim_text: string;
+    challenge: string;
+    original_model: string;
+  }[];
 }
 
 export interface EvidenceOut {
