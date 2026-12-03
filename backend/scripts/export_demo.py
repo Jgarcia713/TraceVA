@@ -41,7 +41,11 @@ def export(run_ids: list[str], database_url: str) -> list[dict[str, Any]]:
                     run = db.get(AnalysisRun, current)
                     current = run.parent_run_id if run else None
                 for ancestor in reversed(chain):
-                    entries.setdefault(ancestor, record_run(db, ancestor))
+                    if ancestor not in entries:
+                        try:
+                            entries[ancestor] = record_run(db, ancestor)
+                        except ValueError as exc:
+                            raise SystemExit(f"cannot export: {exc}") from exc
     finally:
         engine.dispose()
     return list(entries.values())

@@ -213,6 +213,7 @@ export interface DemoInfo {
   challenges: {
     question: string;
     claim_text: string;
+    claim_index: number;
     challenge: string;
     original_model: string;
   }[];

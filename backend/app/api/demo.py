@@ -30,6 +30,7 @@ class DemoChallenge(BaseModel):
 
     question: str
     claim_text: str
+    claim_index: int  # position among the run's claims (what the backend matches on)
     challenge: str
     original_model: str
 
@@ -65,10 +66,11 @@ def demo_info(request: Request) -> DemoInfo:
             DemoChallenge(
                 question=questions[c.parent_source_run_id],
                 claim_text=c.target_claim_text or "",
+                claim_index=c.target_claim_index,
                 challenge=c.question,
                 original_model=c.model,
             )
             for c in challenges
-            if c.parent_source_run_id in questions
+            if c.parent_source_run_id in questions and c.target_claim_index is not None
         ],
     )

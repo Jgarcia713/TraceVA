@@ -116,3 +116,9 @@ Demo mode previously refused every challenge (`DEMO_CHALLENGES_UNAVAILABLE`), so
     - the demo API offers the challenge and replays it over HTTP, refusing other text with `DEMO_UNKNOWN_CHALLENGE`
   - **Fresh database:** the 3 questions and 3 challenges replayed with claim texts and verdicts identical to the original runs, with no failed operations. All 8 qwen questions still complete with 3 datasets registered.
   - **Browser:** B01 question → claim → recorded challenge → branch with verdict `refines`, rationale IDs mapped to the live parent's evidence, and the branch graph rendered. No console errors.
+- **Code review (2026-12-03): 5 low-severity findings, 4 fixed.**
+  - **Fixed:** demo offers matched the question untrimmed, while the backend binds on the stripped text. They now compare trimmed text.
+  - **Fixed:** offers matched claims by text only, while the backend matches by position. `GET /demo` now sends `claim_index`, and the UI checks both, so a duplicated claim text cannot offer a challenge the backend would refuse.
+  - **Fixed:** the graph's measured-size cache now starts empty for each React Flow instance (run, filters, expanded), so a node ID shared with another run's graph is measured afresh.
+  - **Fixed:** `export_demo.py` records each run once, and a missing or unfinished run exits with a message instead of a traceback.
+  - **Not changed (pre-existing):** within a run, tool results are aligned with the recording by order without a length check (`zip(strict=False)`). If a live run diverges, a recorded ID can stay unmapped and fail later as a citation error rather than up front. Divergence needs different data or code than at recording time, and the normal validation still catches it, so this was left as is.

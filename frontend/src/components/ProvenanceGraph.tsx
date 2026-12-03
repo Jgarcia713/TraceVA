@@ -185,9 +185,14 @@ export function ProvenanceGraph({
   // changes, and React Flow treats a node object it has not seen before as unmeasured
   // unless it carries `measured`: it resets the node's handle bounds and hides it until the
   // next resize, which never comes. Passing the sizes back keeps rebuilt nodes visible.
-  const measured = useRef(new Map<string, { width: number; height: number }>());
+  // Sizes belong to one React Flow instance (one `flowKey`): a remount or another run's
+  // graph starts empty, so a node with the same ID but other content is measured afresh.
+  const measured = useRef({ key: "", sizes: new Map<string, { width: number; height: number }>() });
+  const flowKey = graph ? `${graph.run_id}:${show.assumption}:${show.message}:${expanded}` : "";
+  if (measured.current.key !== flowKey) measured.current = { key: flowKey, sizes: new Map() };
   const onNodesChange = (changes: NodeChange<Node<ProvData>>[]) => {
-    for (const c of changes) if (c.type === "dimensions" && c.dimensions) measured.current.set(c.id, c.dimensions);
+    for (const c of changes)
+      if (c.type === "dimensions" && c.dimensions) measured.current.sizes.set(c.id, c.dimensions);
   };
 
   const { nodes, edges } = useMemo(() => {
@@ -196,7 +201,7 @@ export function ProvenanceGraph({
       id: n.id,
       type: "prov",
       position: positions.get(n.id)!,
-      measured: measured.current.get(n.id),
+      measured: measured.current.sizes.get(n.id),
       data: { node: n, selected: n.id === activeFocus, dim: focusSet !== null && !focusSet.has(n.id) },
       ariaLabel: `${n.label}: ${n.subtitle}`,
     }));
@@ -324,7 +329,7 @@ export function ProvenanceGraph({
         {graph ? (
           <ReactFlow
             // Remount when the graph or the panel size changes, so the initial fit is right.
-            key={`${graph.run_id}:${show.assumption}:${show.message}:${expanded}`}
+            key={flowKey}
             nodes={nodes}
             edges={edges}
             onNodesChange={onNodesChange}

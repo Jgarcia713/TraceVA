@@ -414,6 +414,7 @@ def test_demo_api_offers_and_replays_recorded_challenges(
         assert offer == {
             "question": QUESTION,
             "claim_text": "Over-40s average N hours.",
+            "claim_index": 0,
             "challenge": CHALLENGE,
             "original_model": "scripted",
         }

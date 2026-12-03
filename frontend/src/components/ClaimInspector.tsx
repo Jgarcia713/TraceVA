@@ -122,7 +122,10 @@ export function ClaimInspector({
                 key={claim.id}
                 claim={claim}
                 offers={demoChallenges.filter(
-                  (c) => c.claim_text === claim.text && c.question === run.question?.content,
+                  (c) =>
+                    c.claim_text === claim.text &&
+                    c.claim_index === run.claims.findIndex((x) => x.id === claim.id) &&
+                    c.question.trim() === run.question?.content.trim(),
                 )}
                 busy={busy}
                 onChallenge={(text) => onChallenge(claim.id, text)}
