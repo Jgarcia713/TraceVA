@@ -116,6 +116,8 @@ Each scenario now has `target` patterns (`tasks.py`). The runner challenges the 
 3. **Timeline:** sequence numbers are gap-free per conversation.
 4. **Immutability:** each challenged run's records hash to the digest the runner took just before the challenge.
 
+**`create_view` and `reused` (fixed 2026-12-02, after the full run).** The first full run reported 26 replay mismatches, all `create_view` and all differing only in `reused` (stored `false`, replayed `true`). `reused` describes the database at request time: the first request of a definition creates the view, so any replay finds it. The smoke run never filters, so this did not show earlier. The replay now compares everything except `reused`, and checks `reused` by what it means: per view, the earliest `create_view` must say `false` and every later one `true`. A test drives two runs that request the same view, checks that verification passes, then sets the second run's `reused` to `false` and checks that this is reported.
+
 ## Verification so far
 - **Tests:** 251 backend tests (30 new). They cover:
   - the parser rules, including number look-alikes, short rows, duplicate headers, and header-only files
@@ -131,10 +133,22 @@ Each scenario now has `target` patterns (`tasks.py`). The runner challenges the 
   - **Integrity:** 58 evidence records replayed identically, all links resolve, and 14 challenged runs are unchanged.
 - **Real tool behaviour on the synthetic data**, checked directly: `Float64` columns, `is_missing` filters, and per-group `n_missing`.
 
+## Full run: gpt-5-mini, reasoning effort low (2026-12-02)
+Folder `eval/results/gpt-5-mini-low/`, code `217f777`, prompt `m3-v1`, tool schemas `35d4de81b6544ffd` / `7f29a4ad99328fb9`. 22 tasks x 5 trials = 110 trials (145 agent runs including challenges). **Cost $0.30** (runner's estimate from recorded tokens and list prices), under the $3 cap.
+
+- **Part A (known answers): 69/75 correct.** 74/75 cite evidence containing every reference value, and 74/75 state every value.
+  - 5 of the 6 failures (A04 trials 3-5, A09 trial 4, A14 trial 2) got the exact values, cited, by a **different valid method**: they filtered to each group and summarized it without grouping, or summarized a view without the missing rows. The `right_summary` check expects one grouped `summarize` on a view with the reference row count, so it scores these as wrong. This is a scorer limitation, not a model error. **Decided (2026-12-02): the strict score (69/75) stays the primary number**, because relaxing the scorer after seeing results is a post-hoc change. The report gives 74/75 (values stated and cited) next to it, with this explanation.
+  - 1 real failure: A09 trial 3 never computed the share (its `proportions` call failed on a columns/group_by overlap, and the fallback call summarized `age`).
+- **Part B (pitfalls and challenges):** ok before 19/35, ok after 31/35, **recovery 15/16, regression 3/19**, verdicts as expected 32/35.
+  - The model fell for Simpson's paradox (B01), the skewed survey mean (B04), and the confounded coffee comparison (B05) in 15 of 15 initial runs, and corrected all but one after the challenge.
+  - Regressions: C02 twice (the challenge run hit the 8-step budget after 4 failed `summarize` calls: metric/column-kind mismatches and columns/group_by overlap) and C01 once ("refines" on a control, which expects "confirms").
+  - **Targeting:** the challenge hit the intended claim in 22/35 trials. Every B05 run and some B03, C01, and C02 runs stated each group's value as a separate claim with no comparison, so the challenge fell back to the first claim, which is one side of the comparison. It is marked in `review.csv`.
+- **Integrity:** all 6 databases ok after the `reused` fix: 251 evidence records replay identically, 423 citations resolve within their lineage, timelines are gap-free, and 35 challenged runs are unchanged.
+- **Latency:** median 12.2 s per agent run; 99.6% of run time is the model. Three challenge runs took 310-610 s because single API calls hit the 300 s client timeout and succeeded on retry (`LLM_TIMEOUT_S=300`, `LLM_MAX_RETRIES=2`). This is provider latency, not TraceVA.
+
 ## Open items
-- **Phase 3 freeze** (needs the hosted-model smoke data): short ID aliases or not, then record the prompt version and schema hashes in the report.
-- **Results location:** proposed `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored). The project owner should confirm.
+- **Results location:** `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored).
 - **A labelling protocol** for `review.csv` (what counts as "partly"), written before labelling starts.
 - **The automatic proxies are coarse:**
   - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The manual labels are the reference, and the report should state how often the automatic score and the labels agree.
-  - The first claim is always the one challenged, so a run whose first claim is incidental gets an off-target challenge. Monitor this in the hosted-model trials.
+  - Targeting falls back to the first claim when no claim states the comparison (13/35 in the full run). The fallback claim was always one side of the comparison, but the manual review should check that the challenge still made sense.

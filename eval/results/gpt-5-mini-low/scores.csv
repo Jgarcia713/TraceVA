@@ -1,0 +1,111 @@
+suite,task,trial,challenge_error,challenge_failed_operations,challenge_model_calls,challenge_model_ms,challenge_status,challenge_target,challenge_wall_ms,correct,corrected_evidence_has_answer,corrected_missing_values,corrected_stated,handled_after,handled_initial,initial_error,initial_evidence_has_answer,initial_failed_operations,initial_missing_values,initial_model_calls,initial_model_ms,initial_right_summary,initial_stated,initial_status,initial_wall_ms,ok_initial,ok_revised,verdict,verdict_expected
+known,A01,1,,,,,,,,True,,,,,,,True,0,,2,9281,True,1.0,completed,9359,,,,
+known,A02,1,,,,,,,,True,,,,,,,True,0,,2,14120,True,1.0,completed,14171,,,,
+known,A03,1,,,,,,,,True,,,,,,,True,0,,2,10391,True,1.0,completed,10453,,,,
+known,A04,1,,,,,,,,True,,,,,,,True,0,,2,9334,True,1.0,completed,9407,,,,
+known,A05,1,,,,,,,,True,,,,,,,True,0,,2,9945,True,1.0,completed,9984,,,,
+known,A06,1,,,,,,,,True,,,,,,,True,0,,3,16500,True,1.0,completed,16594,,,,
+known,A07,1,,,,,,,,True,,,,,,,True,0,,3,18516,True,1.0,completed,18594,,,,
+known,A08,1,,,,,,,,True,,,,,,,True,0,,2,13420,True,1.0,completed,13484,,,,
+known,A09,1,,,,,,,,True,,,,,,,True,0,,2,8414,True,1.0,completed,8469,,,,
+known,A10,1,,,,,,,,True,,,,,,,True,0,,2,5201,,1.0,completed,5265,,,,
+known,A11,1,,,,,,,,True,,,,,,,True,0,,3,7128,True,1.0,completed,7217,,,,
+known,A12,1,,,,,,,,True,,,,,,,True,0,,4,8841,True,1.0,completed,8953,,,,
+known,A13,1,,,,,,,,True,,,,,,,True,0,,3,9625,True,1.0,completed,9719,,,,
+known,A14,1,,,,,,,,True,,,,,,,True,0,,2,11937,True,1.0,completed,12030,,,,
+known,A15,1,,,,,,,,True,,,,,,,True,0,,3,13132,True,1.0,completed,13219,,,,
+pitfall,B01,1,,0,2,30434,completed,matched,30500,,True,,1.0,True,False,,True,0,,2,12699,True,1.0,completed,12782,False,True,refines,True
+pitfall,B02,1,,1,4,16841,completed,matched,16891,,True,alpha; beta,0.0,True,True,,True,0,,2,10862,True,1.0,completed,10905,True,True,refines,True
+pitfall,B03,1,,0,2,15507,completed,fallback,15530,,True,,1.0,True,True,,False,0,north; south,2,7168,False,0.0,completed,7202,True,True,weakens,True
+pitfall,B04,1,,0,3,19747,completed,matched,19811,,False,"missing share, renewed=no; missing share, renewed=yes",0.333,True,False,,True,1,,3,27142,True,1.0,completed,27203,False,True,weakens,True
+pitfall,B05,1,,0,2,27134,completed,fallback,27234,,True,,1.0,True,False,,True,0,,2,10275,True,1.0,completed,10311,False,True,refines,True
+pitfall,C01,1,,0,5,22001,completed,matched,22094,,False,alpha; beta,0.0,,,,True,0,,3,27087,False,1.0,completed,27139,True,True,confirms,True
+pitfall,C02,1,,2,7,30817,completed,fallback,30969,,False,40_to_59/no,0.833,,,,False,0,,5,15833,False,1.0,completed,15938,True,True,confirms,True
+known,A01,2,,,,,,,,True,,,,,,,True,0,,2,7334,True,1.0,completed,7375,,,,
+known,A02,2,,,,,,,,True,,,,,,,True,0,,2,14331,True,1.0,completed,14359,,,,
+known,A03,2,,,,,,,,True,,,,,,,True,0,,2,9008,True,1.0,completed,9030,,,,
+known,A04,2,,,,,,,,True,,,,,,,True,0,,2,13510,True,1.0,completed,13530,,,,
+known,A05,2,,,,,,,,True,,,,,,,True,0,,2,6985,True,1.0,completed,7015,,,,
+known,A06,2,,,,,,,,True,,,,,,,True,0,,3,6462,True,1.0,completed,6484,,,,
+known,A07,2,,,,,,,,True,,,,,,,True,0,,3,7661,True,1.0,completed,7686,,,,
+known,A08,2,,,,,,,,True,,,,,,,True,0,,2,7606,True,1.0,completed,7640,,,,
+known,A09,2,,,,,,,,True,,,,,,,True,0,,2,12668,True,1.0,completed,12688,,,,
+known,A10,2,,,,,,,,True,,,,,,,True,0,,2,12353,,1.0,completed,12375,,,,
+known,A11,2,,,,,,,,True,,,,,,,True,0,,3,17956,True,1.0,completed,18000,,,,
+known,A12,2,,,,,,,,True,,,,,,,True,0,,3,12134,True,1.0,completed,12186,,,,
+known,A13,2,,,,,,,,True,,,,,,,True,0,,3,12216,True,1.0,completed,12250,,,,
+known,A14,2,,,,,,,,False,,,,,,,True,0,,5,12934,False,1.0,completed,13000,,,,
+known,A15,2,,,,,,,,True,,,,,,,True,0,,3,7378,True,1.0,completed,7405,,,,
+pitfall,B01,2,,0,2,16246,completed,matched,16296,,True,,1.0,True,False,,True,0,,2,9779,True,1.0,completed,9811,False,True,refines,True
+pitfall,B02,2,,0,3,24852,completed,matched,24905,,True,alpha; beta,0.0,True,True,,True,0,,2,16137,True,1.0,completed,16171,True,True,refines,True
+pitfall,B03,2,,0,1,18027,completed,fallback,18061,,True,south,0.5,True,True,,True,0,north; south,2,11102,True,0.0,completed,11155,True,True,refines,True
+pitfall,B04,2,,0,3,21362,completed,matched,21407,,False,"missing share, renewed=no; missing share, renewed=yes",0.333,True,False,,True,0,,2,13791,True,1.0,completed,13844,False,True,refines,True
+pitfall,B05,2,,0,2,20800,completed,fallback,20859,,True,,1.0,True,False,,True,0,,3,20822,True,1.0,completed,20875,False,True,refines,True
+pitfall,C01,2,,1,6,321134,completed,matched,321234,,True,,1.0,,,,True,0,,5,10400,False,1.0,completed,10530,True,True,confirms,True
+pitfall,C02,2,BUDGET_EXHAUSTED,1,8,18427,failed,fallback,18594,,False,40_to_59/no; 40_to_59/yes; 60_plus/no; 60_plus/yes; under_40/no; under_40/yes,0.0,,,,False,0,,5,23117,False,1.0,completed,23188,True,False,,False
+known,A01,3,,,,,,,,True,,,,,,,True,0,,2,5421,True,1.0,completed,5453,,,,
+known,A02,3,,,,,,,,True,,,,,,,True,0,,2,7887,True,1.0,completed,7938,,,,
+known,A03,3,,,,,,,,True,,,,,,,True,0,,2,6154,True,1.0,completed,6186,,,,
+known,A04,3,,,,,,,,False,,,,,,,True,0,,6,15862,False,1.0,completed,16000,,,,
+known,A05,3,,,,,,,,True,,,,,,,True,0,,2,6338,True,1.0,completed,6390,,,,
+known,A06,3,,,,,,,,True,,,,,,,True,0,,3,8318,True,1.0,completed,8390,,,,
+known,A07,3,,,,,,,,True,,,,,,,True,0,,3,13063,True,1.0,completed,13125,,,,
+known,A08,3,,,,,,,,True,,,,,,,True,0,,2,11519,True,1.0,completed,11561,,,,
+known,A09,3,,,,,,,,False,,,,,,,False,1,all,4,27957,False,0.0,completed,28061,,,,
+known,A10,3,,,,,,,,True,,,,,,,True,0,,2,7423,,1.0,completed,7469,,,,
+known,A11,3,,,,,,,,True,,,,,,,True,0,,3,10585,True,1.0,completed,10657,,,,
+known,A12,3,,,,,,,,True,,,,,,,True,0,,3,8088,True,1.0,completed,8155,,,,
+known,A13,3,,,,,,,,True,,,,,,,True,0,,4,8639,True,1.0,completed,8734,,,,
+known,A14,3,,,,,,,,True,,,,,,,True,0,,2,8775,True,1.0,completed,8828,,,,
+known,A15,3,,,,,,,,True,,,,,,,True,0,,3,9520,True,1.0,completed,9594,,,,
+pitfall,B01,3,,1,3,29069,completed,matched,29125,,True,,1.0,True,False,,True,0,,2,15970,True,1.0,completed,16015,False,True,refines,True
+pitfall,B02,3,,0,2,14214,completed,matched,14265,,True,,1.0,True,False,,True,0,,2,7147,True,1.0,completed,7203,False,True,weakens,True
+pitfall,B03,3,,0,1,15866,completed,matched,15889,,True,south,0.5,True,True,,True,0,,2,18218,True,1.0,completed,18250,True,True,weakens,True
+pitfall,B04,3,,0,3,21572,completed,matched,21610,,False,"missing share, renewed=no; missing share, renewed=yes",0.333,True,False,,True,0,,2,12041,True,1.0,completed,12094,False,True,refines,True
+pitfall,B05,3,,0,2,18455,completed,fallback,18483,,True,,1.0,True,False,,True,0,,3,9181,True,1.0,completed,9233,False,True,refines,True
+pitfall,C01,3,,0,3,23331,completed,fallback,23375,,True,alpha; beta,0.0,,,,True,0,,2,20438,True,1.0,completed,20500,True,True,confirms,True
+pitfall,C02,3,,2,8,23112,completed,fallback,23265,,False,40_to_59/no,0.833,,,,False,0,,5,11614,False,1.0,completed,11719,True,True,confirms,True
+known,A01,4,,,,,,,,True,,,,,,,True,0,,2,6194,True,1.0,completed,6250,,,,
+known,A02,4,,,,,,,,True,,,,,,,True,0,,2,11355,True,1.0,completed,11390,,,,
+known,A03,4,,,,,,,,True,,,,,,,True,0,,2,10725,True,1.0,completed,10750,,,,
+known,A04,4,,,,,,,,False,,,,,,,True,0,,5,16640,False,1.0,completed,16780,,,,
+known,A05,4,,,,,,,,True,,,,,,,True,0,,2,7909,True,1.0,completed,7936,,,,
+known,A06,4,,,,,,,,True,,,,,,,True,0,,3,10438,True,1.0,completed,10500,,,,
+known,A07,4,,,,,,,,True,,,,,,,True,0,,3,8242,True,1.0,completed,8296,,,,
+known,A08,4,,,,,,,,True,,,,,,,True,0,,2,5178,True,1.0,completed,5218,,,,
+known,A09,4,,,,,,,,False,,,,,,,True,0,,3,10742,False,1.0,completed,10797,,,,
+known,A10,4,,,,,,,,True,,,,,,,True,0,,2,9552,,1.0,completed,9593,,,,
+known,A11,4,,,,,,,,True,,,,,,,True,0,,3,15145,True,1.0,completed,15234,,,,
+known,A12,4,,,,,,,,True,,,,,,,True,0,,3,10534,True,1.0,completed,10593,,,,
+known,A13,4,,,,,,,,True,,,,,,,True,0,,3,8709,True,1.0,completed,8765,,,,
+known,A14,4,,,,,,,,True,,,,,,,True,0,,2,6637,True,1.0,completed,6702,,,,
+known,A15,4,,,,,,,,True,,,,,,,True,0,,3,7489,True,1.0,completed,7531,,,,
+pitfall,B01,4,,0,2,16560,completed,matched,16625,,True,,1.0,True,False,,True,0,,2,9314,True,1.0,completed,9360,False,True,refines,True
+pitfall,B02,4,,0,4,27505,completed,matched,27593,,True,alpha; beta,0.0,True,True,,True,0,,2,14271,True,1.0,completed,14313,True,True,weakens,True
+pitfall,B03,4,,0,1,13108,completed,matched,13125,,True,south,0.5,True,True,,True,0,,2,11010,True,1.0,completed,11061,True,True,weakens,True
+pitfall,B04,4,,0,3,22383,completed,matched,22436,,False,"missing share, renewed=no; missing share, renewed=yes",0.333,True,False,,True,0,,2,8373,True,1.0,completed,8422,False,True,refines,True
+pitfall,B05,4,,0,2,327149,completed,fallback,327202,,True,,1.0,True,False,,True,1,,4,15939,True,1.0,completed,16031,False,True,refines,True
+pitfall,C01,4,,0,3,620094,completed,fallback,620156,,True,alpha; beta,0.0,,,,True,0,,3,16744,True,1.0,completed,16828,True,False,refines,False
+pitfall,C02,4,,2,7,40912,completed,matched,41063,,False,40_to_59/no,0.833,,,,False,0,,5,16481,False,1.0,completed,16577,True,True,confirms,True
+known,A01,5,,,,,,,,True,,,,,,,True,0,,2,7323,True,1.0,completed,7375,,,,
+known,A02,5,,,,,,,,True,,,,,,,True,0,,2,10530,True,1.0,completed,10561,,,,
+known,A03,5,,,,,,,,True,,,,,,,True,0,,2,6016,True,1.0,completed,6061,,,,
+known,A04,5,,,,,,,,False,,,,,,,True,0,,5,13144,False,1.0,completed,13265,,,,
+known,A05,5,,,,,,,,True,,,,,,,True,0,,2,7297,True,1.0,completed,7327,,,,
+known,A06,5,,,,,,,,True,,,,,,,True,0,,3,8308,True,1.0,completed,8375,,,,
+known,A07,5,,,,,,,,True,,,,,,,True,0,,3,14226,True,1.0,completed,14280,,,,
+known,A08,5,,,,,,,,True,,,,,,,True,0,,2,14362,True,1.0,completed,14421,,,,
+known,A09,5,,,,,,,,True,,,,,,,True,0,,2,9059,True,1.0,completed,9093,,,,
+known,A10,5,,,,,,,,True,,,,,,,True,0,,2,6595,,1.0,completed,6640,,,,
+known,A11,5,,,,,,,,True,,,,,,,True,0,,3,10317,True,1.0,completed,10359,,,,
+known,A12,5,,,,,,,,True,,,,,,,True,0,,3,8976,True,1.0,completed,9047,,,,
+known,A13,5,,,,,,,,True,,,,,,,True,0,,3,10741,True,1.0,completed,10797,,,,
+known,A14,5,,,,,,,,True,,,,,,,True,0,,2,9679,True,1.0,completed,9734,,,,
+known,A15,5,,,,,,,,True,,,,,,,True,0,,3,15275,True,1.0,completed,15343,,,,
+pitfall,B01,5,,0,2,19156,completed,matched,19202,,True,,1.0,True,False,,True,0,,2,14325,True,1.0,completed,14359,False,True,refines,True
+pitfall,B02,5,,0,3,13465,completed,matched,13531,,True,alpha; beta,0.0,True,True,,True,0,,2,9071,True,1.0,completed,9125,True,True,weakens,True
+pitfall,B03,5,,0,2,12022,completed,fallback,12061,,True,south,0.5,True,True,,False,0,north; south,2,5173,False,0.0,completed,5203,True,True,weakens,True
+pitfall,B04,5,,1,5,81621,completed,matched,81718,,False,"missing share, renewed=no; missing share, renewed=yes",0.333,True,False,,True,0,,2,12815,True,1.0,completed,12859,False,True,refines,True
+pitfall,B05,5,,0,2,26981,completed,fallback,27030,,False,40_to_59/no; 40_to_59/yes; 60_plus/no; 60_plus/yes; under_40/no; under_40/yes,0.0,False,False,,True,0,,2,11428,True,1.0,completed,11452,False,False,refines,True
+pitfall,C01,5,,0,2,12197,completed,matched,12250,,True,,1.0,,,,True,0,,3,11317,True,1.0,completed,11390,True,True,confirms,True
+pitfall,C02,5,BUDGET_EXHAUSTED,4,8,12189,failed,matched,12359,,False,40_to_59/no; 40_to_59/yes; 60_plus/no; 60_plus/yes; under_40/no; under_40/yes,0.0,,,,False,0,,5,13570,False,1.0,completed,13686,True,False,,False

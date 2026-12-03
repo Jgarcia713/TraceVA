@@ -10,6 +10,7 @@ import csv
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -133,6 +134,68 @@ def test_verification_catches_tampering(tmp_path: Path, monkeypatch: pytest.Monk
     report = (out / "integrity.md").read_text(encoding="utf-8")
     assert "replay differs" in report
     assert "challenged runs unchanged after their branch**: 1 changed" in report
+
+
+def test_replay_checks_view_reuse_by_its_meaning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first create_view of a definition creates it (reused false) and later ones
+    reuse it. A replay always finds the view, so `reused` is checked by order instead."""
+    import sqlite3
+
+    from app.agent.model_client import FakeLLMClient, ModelResponse, tool_call
+    from app.agent.orchestrator import AgentOrchestrator
+    from app.config import Settings
+    from app.db.session import create_app_engine, create_session_factory
+
+    out = tmp_path / "eval"
+    monkeypatch.setattr(
+        sys, "argv", ["run_eval", "--out", str(out), "--tasks", "B02", "--trials", "1", "--smoke"]
+    )
+    assert run_eval.main() == 0
+    url = f"sqlite:///{(out / 'db' / 'salaries.db').as_posix()}"
+    root = (
+        sqlite3.connect(out / "db" / "salaries.db")
+        .execute("select id from dataset_views where parent_view_id is null")
+        .fetchone()[0]
+    )
+
+    def answer(messages: Any) -> ModelResponse:
+        ev = json.loads(messages[-1]["content"])["evidence_id"]
+        claim = {"text": "Alpha rows.", "evidence_ids": [ev]}
+        return ModelResponse(
+            tool_calls=[
+                tool_call("submit_answer", {"explanation": "x", "claims": [claim], "caveats": []})
+            ]
+        )
+
+    # Two runs request the same view: the first creates it, the second reuses it.
+    sessions = create_session_factory(create_app_engine(url))
+    filters = [{"column": "team", "op": "eq", "value": "alpha"}]
+    view = tool_call("create_view", {"view_id": root, "filters": filters})
+    for _ in range(2):
+        llm = FakeLLMClient([ModelResponse(tool_calls=[view]), answer])
+        orchestrator = AgentOrchestrator(sessions, llm, Settings(database_url=url))
+        orchestrator.run(orchestrator.start("Alpha rows?"))
+
+    monkeypatch.setattr(sys, "argv", ["verify", "--out", str(out)])
+    assert verify_provenance.main() == 0  # replay finds the view both times; still ok
+
+    db = sqlite3.connect(out / "db" / "salaries.db")
+    with db:  # claim the second request created the view too
+        uses = db.execute(
+            "select e.id, e.result_json from evidence e join operations o"
+            " on o.id = e.operation_id where o.tool_name = 'create_view' order by o.started_at"
+        ).fetchall()
+        assert [json.loads(result)["reused"] for _, result in uses] == [False, True]
+        result = json.loads(uses[1][1])
+        db.execute(
+            "update evidence set result_json = ? where id = ?",
+            (json.dumps({**result, "reused": False}), uses[1][0]),
+        )
+    db.close()
+    assert verify_provenance.main() == 1
+    assert "`reused` inconsistent" in (out / "integrity.md").read_text(encoding="utf-8")
 
 
 def test_real_models_require_a_spending_cap(

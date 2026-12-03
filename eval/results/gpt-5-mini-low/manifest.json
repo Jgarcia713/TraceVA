@@ -1,0 +1,27 @@
+{
+  "model": "gpt-5-mini",
+  "base_url_host": "api.openai.com",
+  "thinking": false,
+  "reasoning_effort": "low",
+  "temperature": null,
+  "context_tokens": null,
+  "prompt_version": "m3-v1",
+  "tool_schema_hash": "35d4de81b6544ffd",
+  "challenge_tool_schema_hash": "7f29a4ad99328fb9",
+  "budgets": {
+    "max_agent_steps": 8,
+    "max_run_seconds": 900.0,
+    "max_tool_calls_per_step": 4,
+    "max_tool_result_rows": 30,
+    "max_tool_result_chars": 6000
+  },
+  "datasets": {
+    "adult": "5b00264637dbfec36bdeaab5676b0b309ff9eb788d63554ca0a249491c86603d",
+    "admissions": "95a87fdb00632b2b577362f7c7f25008f5065f5a7890205a456ea17c028483ab",
+    "salaries": "102de483c78da3c7c2fe10d160e872669f6cfe97aeeeaaf496f847ad2e4b882b",
+    "wait_times": "4bd459cb4a56e787e76be6c8c28df6e7494a86fc2d709142d378a874e054d5d0",
+    "survey": "f694c183fe5d5fb53e4daa5b38ecb5cde4cd198e6e3b7bc93b8365b6ca4137ec",
+    "coffee": "4f0d0f55129d2b767de2575e573b3f3050f33e1ce00df91157f8f67e556a8a9b"
+  },
+  "code_commit_at_start": "217f777d4d4ef431efa45efa2e0b0e6dccd16443"
+}

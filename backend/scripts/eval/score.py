@@ -267,7 +267,9 @@ def review_rows(
     session: Session, task: Task, row: dict[str, Any], scored: dict[str, Any]
 ) -> list[dict[str, Any]]:
     rows = []
-    phases = [("initial", row["run_id"], task.question, None)]
+    phases: list[tuple[str, str, str | None, str | None]] = [
+        ("initial", row["run_id"], task.question, None)
+    ]
     if row.get("challenge_run_id"):
         phases.append(("challenge", row["challenge_run_id"], task.challenge, scored.get("verdict")))
     for phase, run_id, prompt, kind in phases:

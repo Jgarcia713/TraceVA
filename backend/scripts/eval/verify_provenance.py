@@ -122,12 +122,29 @@ def check_database(url: str, data_dir: Path, max_rows: int) -> dict[str, Any]:
         pairs = session.execute(
             select(Operation, Evidence).join(Evidence, Evidence.operation_id == Operation.id)
         ).all()
+        created: dict[str, list[tuple[Any, bool, str]]] = defaultdict(list)
         for op, ev in pairs:
             outcome = execute(ctx, op.tool_name, json.dumps(op.args_json))
             counts["evidence replayed"] += 1
-            if outcome.error is not None or outcome.result != ev.result_json:
+            stored, replayed = ev.result_json, outcome.result
+            if op.tool_name == "create_view" and replayed is not None:
+                # `reused` describes the database when the view was requested, which a
+                # replay cannot reproduce: the first request created the view, so on
+                # replay it always exists. Compare everything else, and check `reused`
+                # by its meaning below instead.
+                stored = {k: v for k, v in stored.items() if k != "reused"}
+                replayed = {k: v for k, v in replayed.items() if k != "reused"}
+                created[ev.result_json["view_id"]].append(
+                    (op.started_at, ev.result_json["reused"], ev.id)
+                )
+            if outcome.error is not None or replayed != stored:
                 problems.append(f"replay differs: {ev.id} ({op.tool_name})")
         session.rollback()
+        # A view is created exactly once: by its earliest create_view; later ones reuse it.
+        for view_id, uses in created.items():
+            uses.sort(key=lambda use: use[0])
+            if [reused for _, reused, _ in uses] != [False] + [True] * (len(uses) - 1):
+                problems.append(f"`reused` inconsistent for {view_id}: {[u[2] for u in uses]}")
 
         # 2. links
         for link in session.scalars(select(ClaimEvidence)):
