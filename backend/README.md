@@ -9,7 +9,7 @@ cd backend
 py -3.12 -m venv .venv                 # python3 -m venv .venv
 .venv\Scripts\activate                 # source .venv/bin/activate
 python -m pip install -e ".[dev]"
-copy .env.example .env                 # cp .env.example .env  (optional; defaults work)
+# optional: backend/.env with overrides (not tracked); settings and defaults are in app/config.py
 alembic upgrade head                   # creates backend/traceva.db
 ```
 

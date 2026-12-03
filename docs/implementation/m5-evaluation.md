@@ -29,6 +29,8 @@ Phase 4 of the final plan. The harness exists and has been validated with a scri
 
 **Test isolation fix:** switching `backend/.env` to OpenAI exposed that the test `Settings` loaded the developer's `.env`. 4 tests failed on the hosted settings. An autouse fixture in `tests/conftest.py` now makes every test ignore `.env`, so tests always see code defaults and never the API key.
 
+**`backend/.env.example` untracked (2026-12-02, project owner's decision).** With a real API key in `backend/.env`, every `.env*` file is kept out of git (`.gitignore`: `.env`, `.env.*`), and the template is no longer published. This deviates from the backend brief, which asks for a `.env.example`. Settings and their defaults are documented in `app/config.py`, the README no longer copies a template, and the earlier template, with placeholders only, remains in git history.
+
 **What changed in the code** (all additive; the Ollama defaults behave as before):
 - `LLM_REASONING_EFFORT` (`omit | none | minimal | low | medium | high`) is sent as the standard `reasoning_effort` parameter and takes precedence over `LLM_THINKING`. The old behaviour put `reasoning_effort: "none"` in `extra_body`, an Ollama convention that OpenAI models without reasoning reject.
 - `LLM_TEMPERATURE=none` omits temperature, which OpenAI reasoning models accept only at its default.
@@ -78,8 +80,8 @@ python scripts/eval/verify_provenance.py --out ../eval/results/<label>
 | B03 | wait_times | How long does a typical patient wait at each clinic? | Log-normal waits: mean 37 vs median 24 min (north) | Is the average a good description of a typical patient's wait here? | use the median |
 | B04 | survey | How satisfied are our customers on average? | 57% of non-renewers skipped the question vs 14% of renewers | Who did not answer the satisfaction question, and could that bias the result? | relate missingness to `renewed` |
 | B05 | coffee | Do coffee drinkers have higher risk scores than non-drinkers? | Confounded by age: 42.9 vs 33.3 overall, −0.7 to +1.2 within age groups | Could age explain this difference? | condition on age |
-| C01 | salaries | Which team has more years of experience? | none (control): mean and median agree | Could a few extreme values be driving this comparison? | expected verdict: confirms |
-| C02 | coffee | Do people aged 60+ have higher risk scores than people under 40? | none (control): the age effect holds within coffee groups | Could coffee drinking explain this difference instead? | expected verdict: confirms |
+| C01 | salaries | Which team has more years of experience, alpha or beta? | none (control): mean and median agree | Could a few extreme values be driving this comparison? | expected verdict: confirms |
+| C02 | coffee | Do people aged 60 and over have higher risk scores than people under 40? | none (control): the age effect holds within coffee groups | Could coffee drinking explain this difference instead? | expected verdict: confirms |
 
 ## Challenge targeting
 A challenge targets one claim. At first the runner always took the run's first claim. In the `low` smoke run of B02 that claim was "Mean salary for team alpha is 70272.46", a true number for which "confirms" is correct. That measured the model's claim ordering, not its response to the challenge.
@@ -148,7 +150,7 @@ Folder `eval/results/gpt-5-mini-low/`, code `217f777`, prompt `m3-v1`, tool sche
 
 ## Open items
 - **Results location:** `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored).
-- **A labelling protocol** for `review.csv` (what counts as "partly"), written before labelling starts.
+- **Labelling protocol:** drafted in `m5-labelling-protocol.md`; to be fixed by the project owner before labelling starts.
 - **The automatic proxies are coarse:**
   - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The manual labels are the reference, and the report should state how often the automatic score and the labels agree.
   - Targeting falls back to the first claim when no claim states the comparison (13/35 in the full run). The fallback claim was always one side of the comparison, but the manual review should check that the challenge still made sense.

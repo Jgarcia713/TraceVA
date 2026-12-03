@@ -287,3 +287,70 @@ def test_challenge_targets_the_conclusion(task_id: str, text: str, expected: boo
     from tasks import targets
 
     assert targets(TASKS[task_id], text) is expected
+
+
+def test_label_sheets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import label_sheet
+
+    review = [
+        {
+            "task": "B01", "trial": "1", "phase": "challenge" if i % 2 else "initial",
+            "run_id": "r", "claim_id": f"c{i:02d}", "prompt": "q", "claim": "Rate → 0.27",
+            "challenged": "yes (matched)", "verdict": "refines", "auto_values_stated": "1/1",
+            "interpretation": "", "notes": "",
+        }
+        for i in range(20)
+    ]  # fmt: skip
+    label_sheet.write(tmp_path / "review.csv", list(review[0]), review, bom=False)
+
+    def run(*argv: str) -> int:
+        monkeypatch.setattr(sys, "argv", ["label_sheet", *argv, "--out", str(tmp_path)])
+        return int(label_sheet.main())
+
+    # Blind sheet: no automatic columns, every initial claim before any challenge claim.
+    assert run("blind") == 0
+    sheet = label_sheet.read(tmp_path / "labelling.csv")
+    assert list(sheet[0]) == label_sheet.SHEET_FIELDS
+    assert [r["phase"] for r in sheet] == ["initial"] * 10 + ["challenge"] * 10
+    assert sheet[0]["claim"] == "Rate → 0.27"  # survives the byte-order mark
+
+    # Merge: labels normalised; an unlabelled row never clears; unknown labels refused.
+    sheet[0]["interpretation"], sheet[0]["notes"] = " Partly ", "scope"
+    label_sheet.write(tmp_path / "labelling.csv", label_sheet.SHEET_FIELDS, sheet, bom=True)
+    assert run("merge") == 0
+    merged = {r["claim_id"]: r for r in label_sheet.read(tmp_path / "review.csv")}
+    assert (merged[sheet[0]["claim_id"]]["interpretation"], merged["c01"]["notes"]) == (
+        "partly",
+        "",
+    )
+    assert merged[sheet[0]["claim_id"]]["auto_values_stated"] == "1/1"
+    with pytest.raises(SystemExit, match="already has labels"):
+        run("blind")
+    sheet[1]["interpretation"] = "maybe"
+    label_sheet.write(tmp_path / "labelling.csv", label_sheet.SHEET_FIELDS, sheet, bom=True)
+    with pytest.raises(SystemExit, match="maybe"):
+        run("merge")
+
+    # Recheck: a seeded 10% sample, blank; agreement and kappa against review.csv.
+    for row in sheet:
+        row["interpretation"] = "correct" if row["claim_id"] < "c10" else "wrong"
+    label_sheet.write(tmp_path / "labelling.csv", label_sheet.SHEET_FIELDS, sheet, bom=True)
+    assert run("merge") == 0
+    assert run("recheck") == 0
+    again = label_sheet.read(tmp_path / "recheck.csv")
+    assert len(again) == 2 and not any(r["interpretation"] for r in again)
+    assert {r["claim_id"] for r in again} == set(label_sheet.sample(review))
+    first = {r["claim_id"]: r["interpretation"] for r in label_sheet.read(tmp_path / "review.csv")}
+    for row in again:
+        row["interpretation"] = first[row["claim_id"]]
+    label_sheet.write(tmp_path / "recheck.csv", label_sheet.SHEET_FIELDS, again, bom=True)
+    assert run("agreement") == 0
+
+
+def test_cohens_kappa() -> None:
+    import label_sheet
+
+    assert label_sheet.kappa([("correct", "correct"), ("wrong", "wrong")]) == 1.0
+    # observed 0.5, expected 0.5 (both raters split 50/50): no agreement beyond chance
+    pairs = [("correct", "correct"), ("correct", "wrong"), ("wrong", "correct"), ("wrong", "wrong")]
+    assert label_sheet.kappa(pairs) == 0.0
