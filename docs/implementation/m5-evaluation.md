@@ -148,9 +148,28 @@ Folder `eval/results/gpt-5-mini-low/`, code `217f777`, prompt `m3-v1`, tool sche
 - **Integrity:** all 6 databases ok after the `reused` fix: 251 evidence records replay identically, 423 citations resolve within their lineage, timelines are gap-free, and 35 challenged runs are unchanged.
 - **Latency:** median 12.2 s per agent run; 99.6% of run time is the model. Three challenge runs took 310-610 s because single API calls hit the 300 s client timeout and succeeded on retry (`LLM_TIMEOUT_S=300`, `LLM_MAX_RETRIES=2`). This is provider latency, not TraceVA.
 
+## Interpretation labels (2026-12-03)
+All 359 claims were labelled under `m5-labelling-protocol.md` (see its labelling record for the second pass). `label_sheet.py summary` writes `labels.md`, which has the tables.
+
+- **Labels:** 343 `correct`, 15 `partly`, 1 `wrong`. All flagged claims are in suite B. Suites A and C have none.
+- **Mostly descriptive:** 324 of 359 claims (90%) state a single value with no conclusion. Only 35 draw a conclusion. The model mostly avoids the pitfalls by not interpreting, so the flagged claims cluster where it did compare: B01's unscoped aggregate rate (4 of 5 trials), B02's unqualified mean comparison (5 of 5, including the one `wrong`), and B04's mean not scoped to respondents (3 of 5).
+- **Proxy against labels, before the challenge:** trial-level agreement is 12/25. The two measure different things:
+  - B05: the proxy says not handled in 5 of 5 trials, but no claim is flagged, because every run listed each group's value separately and never stated the comparison.
+  - B02: the proxy says handled in 4 of 5 trials, because the runs computed medians, but each still stated an unqualified mean comparison.
+  - The proxy is a run-level check of operations; the label is a claim-level check of wording. Neither replaces the other.
+- **After the challenge:** agreement is 22/25. Two challenge claims are flagged (B02 trial 1, B03 trial 2), and B05 trial 5 is not handled by the proxy and has nothing flagged.
+- **Observation (project owner, not measured):** trials differ in how much of the picture a run looks at, even with the same results. In B01, one run looked only at women's admissions, another at both genders, and a challenge run found the department imbalance for both. The per-claim labels cannot capture this by design.
+
+**Fallback targeting check (2026-12-03):** in 13 of 35 trials the challenge fell back to the run's first claim. The earlier note said the fallback claim was always one side of the comparison. A check of the 13 shows that is not quite right:
+- **9 are reasonable targets:** the fallback claim states one side, or both sides, of the compared quantity (B05 trials 1, 3, 4, 5; C01 trials 3, 4; C02 trials 1, 2, 3).
+- **3 have a premise mismatch (B03 trials 1, 2, 5):** the challenge asks whether the average is a good description of a typical wait, but the targeted claim states the median, and trial 2's claim already calls it "median (typical)". The challenge runs answered the question, but there was no average in the targeted claim to revise. The verdicts (`weakens`, `refines`, `weakens`) are therefore not verdicts on a flawed claim.
+- **1 is off the compared quantity (B05 trial 2):** the targeted claim gives group counts, while "Could age explain this difference?" refers to the risk-score gap.
+
+The report should state the 4 mismatched trials next to the targeting rate. (This reading was made by the assistant and should be confirmed by the project owner.)
+
 ## Open items
-- **Results location:** `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored).
-- **Labelling protocol:** drafted in `m5-labelling-protocol.md`; to be fixed by the project owner before labelling starts.
+- **Results location:** `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `labelling.csv`, `labels.md`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored).
+- **Intra-rater check:** `recheck` and `agreement` on 2026-12-05 or later (protocol step 5).
 - **The automatic proxies are coarse:**
-  - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The manual labels are the reference, and the report should state how often the automatic score and the labels agree.
-  - Targeting falls back to the first claim when no claim states the comparison (13/35 in the full run). The fallback claim was always one side of the comparison, but the manual review should check that the challenge still made sense.
+  - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The labels show how much this matters (see above).
+  - Targeting falls back to the first claim when no claim states the comparison (13/35 in the full run). 4 of the 13 hit a claim the challenge did not fit (see above).

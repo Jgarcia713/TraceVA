@@ -347,6 +347,56 @@ def test_label_sheets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert run("agreement") == 0
 
 
+def test_label_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import label_sheet
+
+    def claim(cid: str, trial: str, phase: str, label: str, notes: str = "") -> dict[str, str]:
+        return {"task": "B01", "trial": trial, "phase": phase, "claim_id": cid,
+                "interpretation": label, "notes": notes}  # fmt: skip
+
+    review = [
+        claim("a", "1", "initial", "correct", "descriptive"),  # proxy not handled, nothing flagged
+        claim("b", "2", "initial", "partly"),  # proxy not handled, flagged: agreement
+        claim("c", "3", "initial", "wrong", "causal; says coffee raises risk"),  # handled, flagged
+        claim("d", "1", "challenge", "correct"),
+    ]
+    scores = [
+        {
+            "suite": "pitfall",
+            "task": "B01",
+            "trial": t,
+            "handled_initial": hi,
+            "handled_after": "True",
+        }
+        for t, hi in (("1", "False"), ("2", "False"), ("3", "True"))
+    ] + [
+        {
+            "suite": "pitfall",
+            "task": "C01",
+            "trial": "1",
+            "handled_initial": "",
+            "handled_after": "",
+        }
+    ]
+    label_sheet.write(tmp_path / "review.csv", list(review[0]), review, bom=False)
+    label_sheet.write(tmp_path / "scores.csv", list(scores[0]), scores, bom=False)
+    monkeypatch.setattr(sys, "argv", ["label_sheet", "summary", "--out", str(tmp_path)])
+    assert label_sheet.main() == 0
+    text = (tmp_path / "labels.md").read_text(encoding="utf-8")
+    assert "descriptive (single value, no conclusion): 1; conclusion-bearing: 3" in text
+    assert "| B01 | 3 | 1 | 2 | 2/2 | 1 |" in text  # initial: C01 (no proxy) is left out
+    assert (
+        "Trial-level agreement (handled with nothing flagged, or not handled with a "
+        "flagged claim): 1/3." in text
+    )
+    assert "- `causal`: 1" in text and "claims with free-text notes: 1" in text
+
+    review[3]["interpretation"] = ""
+    label_sheet.write(tmp_path / "review.csv", list(review[0]), review, bom=False)
+    with pytest.raises(SystemExit, match="unlabelled"):
+        label_sheet.main()
+
+
 def test_cohens_kappa() -> None:
     import label_sheet
 

@@ -1,7 +1,7 @@
 # Evaluation scores (automatic)
 
 Model `gpt-5-mini`, prompt `m3-v1`, tool schemas `35d4de81b6544ffd` / `7f29a4ad99328fb9`.
-Manual interpretation review: 0/359 claims labelled.
+Manual interpretation review: 359/359 claims labelled.
 
 ## Part A: known-answer tasks
 

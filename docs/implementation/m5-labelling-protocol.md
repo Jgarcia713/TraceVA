@@ -66,7 +66,8 @@ Commands run from `backend/` with `scripts/eval/label_sheet.py <command> --out .
 2. **Two passes:** the sheet lists every `initial` claim before any `challenge` claim. Label the initial claims first, so the initial labels are not influenced by what the challenge later revealed.
 3. When unsure between two labels, choose the **lower** one and write `unsure` in `notes`. The report states how many `unsure` labels there are.
 4. **`merge`** copies `interpretation` and `notes` into `review.csv` by `claim_id`. It refuses labels other than `correct`, `partly`, and `wrong`, trims and lower-cases them, and skips rows that are still unlabelled, so it can be run part-way. `review.csv` is the record; re-scoring keeps its labels.
-5. **Intra-rater check:** at least 2 days after finishing, **`recheck`** writes `recheck.csv`, a blank 10% sample (36 claims, seed 596, drawn from the claim IDs, not the labels). Label it without opening `review.csv`. Then **`agreement`** reports percent agreement, Cohen's κ, and every disagreement. Disagreements are discussed in the report, not silently reconciled.
+5. **`summary`** writes `labels.md`: label counts by suite and phase, descriptive claims apart, and the pitfall suite's automatic `handled` proxy against the labels per trial. In `notes`, only the tags above are counted as tags; any other text is counted as a free-text note.
+6. **Intra-rater check:** at least 2 days after finishing, **`recheck`** writes `recheck.csv`, a blank 10% sample (36 claims, seed 596, drawn from the claim IDs, not the labels). Label it without opening `review.csv`. Then **`agreement`** reports percent agreement, Cohen's κ, and every disagreement. Disagreements are discussed in the report, not silently reconciled.
 
 ## What the report will do with the labels
 - Correct, partly, and wrong counts, by suite and by phase (initial or challenge), with `descriptive` claims shown separately.
