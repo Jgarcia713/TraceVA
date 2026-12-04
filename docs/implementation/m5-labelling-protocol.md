@@ -72,3 +72,11 @@ Commands run from `backend/` with `scripts/eval/label_sheet.py <command> --out .
 - Correct, partly, and wrong counts, by suite and by phase (initial or challenge), with `descriptive` claims shown separately.
 - For B scenarios: the share of conclusion-bearing initial claims labelled `wrong`, against the automatic `handled_initial`, and the same after the challenge. This measures **agreement between the automatic proxy and the human label**, the open item in `m5-evaluation.md`.
 - Limitation, stated in the report: a single labeller who also built the system. The intra-rater check measures consistency, not bias.
+
+## Labelling record
+This is a record of how the labelling went, not a change to the rules. None of the rules above were changed.
+
+- **2026-12-03, first pass:** all 359 claims were labelled, and all were labelled `correct`. Suites B and C were labelled without applying the scenario anchors.
+- **2026-12-03, second pass (verification):** Before merging, an assistant check of the sheet listed B claims that the anchors would make `partly` (unscoped B01 aggregate comparisons, unqualified B02 mean comparisons, B04 means not scoped to respondents). The labeller then re-reviewed **every B and C claim** against the anchors. Suite A was not re-reviewed. Result: B initial 68 `correct` / 13 `partly` / 1 `wrong`; B challenge 98 / 2 / 0; C unchanged (48 `correct`). The single `wrong` is B02 trial 3: "Team beta is paid more on average", which is a pay claim based on means.
+- **Disclosure for the report:** the second pass was prompted by a reviewer who saw the claims and the anchors, but not the automatic scores. Its labels are the record. The first-pass labels are not kept.
+- **File note:** the sheet was saved once in Windows-1252, which replaced 11 non-ASCII characters in claim text with `?`. The file was re-saved as UTF-8, and the claim text was restored from `review.csv`. Labels and notes were checked to be unchanged.
