@@ -16,7 +16,9 @@ import {
 import "@xyflow/react/dist/style.css";
 import { api, type ChartSpec, type GraphEdge, type GraphNode, type GraphOut } from "../api";
 import { describeFilters, shortId } from "../format";
+import { compactGraph } from "../graphView";
 import { ChartView } from "./ChartView";
+import { StepList } from "./StepList";
 
 // Node colours carry meaning and are explained in the legend (feedback: colours without a
 // legend meant nothing). Descriptions (label/subtitle) come from the backend.
@@ -135,8 +137,13 @@ interface Props {
   onSequence: (seq: number | null) => void;
   onSelectNode: (nodeId: string, type: string) => void;
   onOpenRun: (runId: string) => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
+  /** Changes whenever the panel's width changes (panels opened or collapsed). */
+  layoutKey: string;
+  /** The inspector is hidden: details (claims too) dock to the right of the canvas. */
+  wide: boolean;
+  /** Graph focus mode is on. */
+  focused: boolean;
+  onToggleFocus: () => void;
   onShowInInspector: (claimId: string) => void;
 }
 
@@ -149,36 +156,44 @@ export function ProvenanceGraph({
   onSequence,
   onSelectNode,
   onOpenRun,
-  expanded,
-  onToggleExpanded,
+  layoutKey,
+  wide,
+  focused,
+  onToggleFocus,
   onShowInInspector,
 }: Props) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
   // Messages are off by default: the chat shows them, and they add a stacked layer.
-  const [show, setShow] = useState({ assumption: true, message: false });
+  // Compact (on by default) hides views and this run's evidence; see graphView.ts.
+  const [show, setShow] = useState({ assumption: true, message: false, compact: true });
   const [flow, setFlow] = useState<ReactFlowInstance<Node<ProvData>, Edge> | null>(null);
-  const ids = { caveats: useId(), messages: useId() };
+  const [tab, setTab] = useState<"graph" | "steps">("graph");
+  const ids = { caveats: useId(), messages: useId(), compact: useId(), compactHint: useId() };
 
   // A newly selected claim (from chat or inspector) becomes the focus.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the nonce is the trigger
   useEffect(() => setFocusId(selectedClaimId), [selectedClaimId, claimFocusNonce]);
 
-  // Focus is kept even while it is absent (another run's graph still showing, or an
-  // earlier snapshot) and takes effect again once the node exists.
-  const activeFocus = focusId && graph?.nodes.some((n) => n.id === focusId) ? focusId : null;
-
   const visible = useMemo(() => {
     if (!graph) return null;
+    const base = show.compact ? compactGraph(graph) : graph;
     const hidden = (n: GraphNode) =>
       (!show.assumption && n.type === "assumption") || (!show.message && n.type.endsWith("_message"));
-    const nodes = graph.nodes.filter((n) => !hidden(n));
+    const nodes = base.nodes.filter((n) => !hidden(n));
     const keep = new Set(nodes.map((n) => n.id));
-    return { nodes, edges: graph.edges.filter((e) => keep.has(e.source) && keep.has(e.target)) };
+    return { nodes, edges: base.edges.filter((e) => keep.has(e.source) && keep.has(e.target)) };
   }, [graph, show]);
+
+  // Focus is kept even while it is absent (another run's graph still showing, an earlier
+  // snapshot, or a node compact mode or a toggle hides) and takes effect again once the
+  // node is drawn.
+  const activeFocus = focusId && visible?.nodes.some((n) => n.id === focusId) ? focusId : null;
 
   // Layout depends only on what is visible, not on hover or focus.
   const positions = useMemo(() => (visible ? layout(visible.nodes, visible.edges) : null), [visible]);
+  // Lineage is traced on the full graph, so focus means the same in compact mode; only the
+  // visible part of it is drawn.
   const focusSet = useMemo(() => (graph && activeFocus ? lineage(graph, activeFocus) : null), [graph, activeFocus]);
 
   // Node sizes React Flow has measured. The nodes below are rebuilt whenever focus or hover
@@ -188,7 +203,7 @@ export function ProvenanceGraph({
   // Sizes belong to one React Flow instance (one `flowKey`): a remount or another run's
   // graph starts empty, so a node with the same ID but other content is measured afresh.
   const measured = useRef({ key: "", sizes: new Map<string, { width: number; height: number }>() });
-  const flowKey = graph ? `${graph.run_id}:${show.assumption}:${show.message}:${expanded}` : "";
+  const flowKey = graph ? `${graph.run_id}:${show.assumption}:${show.message}:${show.compact}:${layoutKey}` : "";
   if (measured.current.key !== flowKey) measured.current = { key: flowKey, sizes: new Map() };
   const onNodesChange = (changes: NodeChange<Node<ProvData>>[]) => {
     for (const c of changes)
@@ -275,11 +290,19 @@ export function ProvenanceGraph({
   const kindsPresent = LEGEND.filter((k) => visible?.nodes.some((n) => k.types.includes(n.type)));
 
   return (
-    <section className="panel graph">
+    <section className={`panel graph${wide ? " wide" : ""}`}>
       <header className="panel-header graph-header">
         <h2>Provenance graph</h2>
-        <button type="button" className="link" aria-pressed={expanded} onClick={onToggleExpanded}>
-          {expanded ? "Collapse graph" : "Expand graph"}
+        <div className="view-switch" role="group" aria-label="Show as">
+          <button type="button" aria-pressed={tab === "graph"} onClick={() => setTab("graph")}>
+            Graph
+          </button>
+          <button type="button" aria-pressed={tab === "steps"} onClick={() => setTab("steps")}>
+            Steps
+          </button>
+        </div>
+        <button type="button" className="link" aria-pressed={focused} onClick={onToggleFocus}>
+          {focused ? "Exit graph focus" : "Graph focus"}
         </button>
         {!runNode && graph && atSequence !== null && (
           <p className="graph-run">
@@ -293,9 +316,21 @@ export function ProvenanceGraph({
           </p>
         )}
       </header>
+      {tab === "graph" && (
       <div className="graph-toolbar">
         <span className="hint">Click any node to inspect it and highlight what it came from.</span>
         <span className="graph-toggles">
+          <input
+            id={ids.compact}
+            type="checkbox"
+            checked={show.compact}
+            onChange={(e) => setShow((s) => ({ ...s, compact: e.target.checked }))}
+            aria-describedby={ids.compactHint}
+          />
+          <label htmlFor={ids.compact}>Compact</label>
+          <span id={ids.compactHint} className="visually-hidden">
+            Hides row selections and computed results, linking tool calls directly to the claims they support
+          </span>
           <input
             id={ids.caveats}
             type="checkbox"
@@ -312,7 +347,15 @@ export function ProvenanceGraph({
           <label htmlFor={ids.messages}>Show messages</label>
         </span>
       </div>
+      )}
       <div className="graph-body">
+      {tab === "steps" ? (
+        graph ? (
+          <StepList graph={graph} focusId={activeFocus} onSelect={selectNode} />
+        ) : (
+          <p className="empty step-list">The steps appear when a run starts.</p>
+        )
+      ) : (
       <div
         className="graph-canvas"
         // React Flow selects a node on Enter/Space but never calls onNodeClick: route the
@@ -357,7 +400,8 @@ export function ProvenanceGraph({
           <p className="empty">The graph appears when a run starts.</p>
         )}
       </div>
-      {focusNode && (focusNode.type !== "claim" || expanded) && (
+      )}
+      {focusNode && (focusNode.type !== "claim" || wide) && (
         <NodeDetails
           node={focusNode}
           onClose={() => setFocusId(null)}
@@ -366,6 +410,7 @@ export function ProvenanceGraph({
         />
       )}
       </div>
+      {tab === "graph" && (
       <div className="legend" aria-label="Legend">
         {kindsPresent.map((k) => (
           <span key={k.type}>
@@ -376,6 +421,7 @@ export function ProvenanceGraph({
         <span><i className="edge-dashed" /> proposed by the agent (citation, verdict, revision)</span>
         <span><i className="edge-dotted" /> caveat (stated or method)</span>
       </div>
+      )}
       {sequenceRange && (
         <div className="time-slider">
           <label htmlFor="seq">
@@ -400,8 +446,8 @@ export function ProvenanceGraph({
   );
 }
 
-/** Details of a node. Claims normally open in the inspector; while the graph is expanded
- *  (inspector hidden) they are shown here with a way back. */
+/** Details of a node. Claims normally open in the inspector; while the inspector is
+ *  hidden they are shown here with a way back. */
 function NodeDetails({
   node,
   onClose,

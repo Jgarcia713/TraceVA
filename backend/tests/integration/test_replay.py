@@ -174,6 +174,7 @@ def test_demo_api_end_to_end(
         info = client.get(f"{API}/demo").json()
         assert info["enabled"] and info["notice"]
         assert [q["question"] for q in info["questions"]] == [QUESTION]
+        assert [q["dataset"] for q in info["questions"]] == ["adult_sample"]
 
         conv = client.post(f"{API}/conversations").json()["id"]
         unknown = client.post(
@@ -417,6 +418,7 @@ def test_demo_api_offers_and_replays_recorded_challenges(
             "claim_index": 0,
             "challenge": CHALLENGE,
             "original_model": "scripted",
+            "dataset": "adult_sample",
         }
         conv = client.post(f"{API}/conversations").json()["id"]
         run_id = client.post(

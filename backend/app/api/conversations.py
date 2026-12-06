@@ -7,7 +7,13 @@ from collections import defaultdict
 from fastapi import APIRouter, Query, Request, status
 from sqlalchemy import select
 
-from app.agent.orchestrator import ConversationBusyError, RunStatus, UnknownConversationError
+from app.agent.orchestrator import (
+    ConversationBusyError,
+    DatasetScopeChangedError,
+    RunStatus,
+    UnknownConversationError,
+    UnknownDatasetSourceError,
+)
 from app.agent.replay import UnknownDemoQuestionError
 from app.api.deps import RunManagerDep, SessionDep
 from app.api.errors import ApiError
@@ -93,9 +99,14 @@ def post_message(
 ) -> RunAccepted:
     """Ask a question. The run executes in the background; poll `links.run`."""
     try:
-        pending = manager.submit(body.content, conversation_id)
+        scope = [body.dataset_id] if body.dataset_id is not None else None
+        pending = manager.submit(body.content, conversation_id, scope)
     except UnknownConversationError as exc:
         raise ApiError(404, "UNKNOWN_CONVERSATION", str(exc)) from exc
+    except UnknownDatasetSourceError as exc:
+        raise ApiError(404, "UNKNOWN_SOURCE", str(exc)) from exc
+    except DatasetScopeChangedError as exc:
+        raise ApiError(409, "DATASET_SCOPE_CHANGED", str(exc)) from exc
     except UnknownDemoQuestionError as exc:
         raise ApiError(422, "DEMO_UNKNOWN_QUESTION", str(exc)) from exc
     except ConversationBusyError as exc:

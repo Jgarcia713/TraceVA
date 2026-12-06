@@ -40,16 +40,16 @@ datasets/ (gitignored raw files, hash-pinned)
 | `POST /conversations` | Start a conversation |
 | `GET /conversations/{id}` | Includes `active_run_id` |
 | `GET /conversations/{id}/messages?after&limit` | Chat history. Assistant messages carry `verified: false` and `unverified_numbers` |
-| `POST /conversations/{id}/messages` | Ask a question: **202** with `run_id` and poll links. **409 `CONVERSATION_BUSY`** while a run is active. **404** for an unknown conversation |
+| `POST /conversations/{id}/messages` | Ask a question: **202** with `run_id` and poll links. Optional `dataset_id` (a source ID) limits the run's context to that dataset; omitted means every registered dataset. A scoped run records `dataset_scope` in its config (unscoped configs are unchanged). **409 `CONVERSATION_BUSY`** while a run is active; **409 `DATASET_SCOPE_CHANGED`** if the conversation's earlier runs used another scope (their history names that scope's IDs). **404** for an unknown conversation, or **404 `UNKNOWN_SOURCE`** for an unknown `dataset_id`. In demo mode, **422 `DEMO_UNKNOWN_QUESTION`** if the question is not recorded or was recorded on another dataset |
 | `GET /runs/{id}` | Status (poll target), operations, claims with citations and assumptions (stated with scope, derived), answer, usage, config snapshot |
 | `GET /runs/{id}/graph?at_sequence=N` | Computed graph; a snapshot when `at_sequence` is given |
 | `GET /evidence/{id}` | Full stored result of an operation |
 | `GET /conversations/{id}/timeline?after&limit` | Ordered events (cursor pagination by `sequence_no`) |
 | `GET /messages/{id}/related` | Chat selection → the run's entity IDs grouped by type, plus event sequence numbers |
-| `POST /runs/{id}/challenges` | Challenge one claim of a completed run: **202**, a child run (branch) in the same conversation (M4, ADR-006) |
+| `POST /runs/{id}/challenges` | Challenge one claim of a completed run: **202**, a child run (branch) in the same conversation (M4, ADR-006). The branch keeps its parent's explicit `dataset_scope` (an unscoped parent's branch sees every registered dataset); **422 `DATASET_UNAVAILABLE`** if a scoped dataset is no longer registered |
 | `GET /runs/{a}/compare/{b}` | Deterministic comparison of a run and one of its branches |
 | `GET /evidence/{id}/chart`, `GET /claims/{id}/charts` | Chart specs derived by the backend from evidence |
-| `GET /demo` | Demo mode: recorded questions and recorded challenges that can be replayed |
+| `GET /demo` | Demo mode: recorded questions and recorded challenges that can be replayed, each with the `dataset` it was recorded on |
 
 Runtime rules:
 - **Background execution:** a `ThreadPoolExecutor` (`MAX_CONCURRENT_RUNS`, default 1, because a local model serves one request at a time). Budgets start when a run begins executing, not while it is queued; a queued run is still shown as `running`. On shutdown, running runs stop at their next step (`INTERRUPTED`).

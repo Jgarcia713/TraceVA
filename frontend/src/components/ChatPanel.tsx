@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { DemoInfo, MessageOut, RunDetail } from "../api";
+import { CollapseButton } from "./PanelChrome";
 
 interface Props {
+  id: string;
+  collapsed: boolean;
+  onCollapse: () => void;
   messages: MessageOut[];
   runs: Record<string, RunDetail>;
   activeRunId: string | null;
   selectedClaimId: string | null;
   demo: DemoInfo | null;
+  /** Name of the dataset new questions are scoped to (null: all registered datasets). */
+  dataset: string | null;
+  /** False until the dataset list has loaded: asking is disabled until then. */
+  ready: boolean;
   error: string | null;
   onAsk: (question: string) => void;
   onSelectClaim: (runId: string, claimId: string) => void;
@@ -14,7 +22,8 @@ interface Props {
 }
 
 export function ChatPanel(props: Props) {
-  const { messages, runs, activeRunId, demo } = props;
+  const { messages, runs, activeRunId, demo, dataset } = props;
+  const recorded = demo?.questions.filter((q) => dataset === null || q.dataset === dataset) ?? [];
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const progress = activeRunId ? runs[activeRunId]?.operations.length ?? 0 : 0;
@@ -22,7 +31,8 @@ export function ChatPanel(props: Props) {
     // Keep the newest message (or live progress) in view.
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, activeRunId, progress]);
-  const busy = activeRunId !== null;
+  const running = activeRunId !== null;
+  const busy = running || !props.ready;
   const asked = new Set(messages.filter((m) => m.role === "user").map((m) => m.content));
 
   const send = (text: string) => {
@@ -32,17 +42,28 @@ export function ChatPanel(props: Props) {
   };
 
   return (
-    <section className="panel chat">
+    <section id={props.id} className="panel chat" hidden={props.collapsed}>
       <header className="panel-header">
         <h2>Conversation</h2>
-        <button className="link" onClick={props.onNewConversation} disabled={busy}>
-          New conversation
-        </button>
+        <span className="panel-actions">
+          <button className="link" onClick={props.onNewConversation} disabled={running}>
+            New conversation
+          </button>
+          <CollapseButton label="Conversation" controls={props.id} onCollapse={props.onCollapse} />
+        </span>
       </header>
 
       <div className="messages" ref={scroller}>
         {messages.length === 0 && (
-          <p className="empty">Ask a question about the registered datasets (Adult Income by default).</p>
+          <p className="empty">
+            {dataset ? (
+              <>
+                Ask a question about the <strong>{dataset}</strong> dataset. Change it with the Dataset menu above.
+              </>
+            ) : (
+              "Ask a question about the registered datasets."
+            )}
+          </p>
         )}
         {messages.map((m) =>
           m.role === "user" ? (
@@ -72,8 +93,11 @@ export function ChatPanel(props: Props) {
 
       {demo?.enabled && (
         <div className="demo-questions">
-          <div className="demo-label">Recorded questions (demo mode)</div>
-          {demo.questions.map((q) => (
+          <div className="demo-label">
+            Recorded questions{dataset ? ` · ${dataset}` : ""} (demo mode)
+          </div>
+          {recorded.length === 0 && <p className="demo-none">No recorded questions for this dataset.</p>}
+          {recorded.map((q) => (
             <button
               key={q.question}
               className={`chip ${asked.has(q.question) ? "chip-done" : ""}`}
@@ -102,7 +126,7 @@ export function ChatPanel(props: Props) {
           id="question"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={busy ? "Analysis running…" : "e.g. Mean hours for people over 40?"}
+          placeholder={running ? "Analysis running…" : props.ready ? (dataset ? `Ask a question about ${dataset}…` : "Ask a question…") : "Loading datasets…"}
           disabled={busy}
           autoComplete="off"
         />

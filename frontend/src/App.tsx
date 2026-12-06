@@ -4,6 +4,7 @@ import {
   ApiError,
   type ChartSpec,
   type ChildBranchOut,
+  type DatasetSummary,
   type DemoInfo,
   type GraphOut,
   type MessageOut,
@@ -12,9 +13,18 @@ import {
 } from "./api";
 import { ChatPanel } from "./components/ChatPanel";
 import { ClaimInspector } from "./components/ClaimInspector";
+import { CollapseButton, Rail } from "./components/PanelChrome";
 import { ProvenanceGraph } from "./components/ProvenanceGraph";
 
 const POLL_MS = 600;
+
+// Layout presets (the panel open/closed state is the source of truth; a preset sets it).
+type Mode = "overview" | "graph" | "results";
+const MODES: { mode: Mode; label: string; chat: boolean; inspector: boolean }[] = [
+  { mode: "overview", label: "Overview", chat: true, inspector: true },
+  { mode: "results", label: "Results focus", chat: false, inspector: true },
+  { mode: "graph", label: "Graph focus", chat: false, inspector: false },
+];
 const MAX_POLL_DELAY_MS = 8000;
 const MAX_POLL_FAILURES = 10; // about a minute of retries with backoff
 const RETRY_PREFIX = "Connection problem";
@@ -23,8 +33,18 @@ function errorMessage(e: unknown): string {
   return e instanceof ApiError ? `${e.body.code}: ${e.body.message}` : e instanceof Error ? e.message : String(e);
 }
 
+/** Default dataset: in demo mode the first one with recorded questions, else Adult, else the first. */
+function defaultDataset(datasets: DatasetSummary[], demo: DemoInfo | null): DatasetSummary | undefined {
+  const recorded = new Set(demo?.enabled ? demo.questions.map((q) => q.dataset) : []);
+  return datasets.find((d) => recorded.has(d.name)) ?? datasets.find((d) => d.name === "adult") ?? datasets[0];
+}
+
 export function App() {
   const [demo, setDemo] = useState<DemoInfo | null>(null);
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
+  const [datasetId, setDatasetId] = useState<string | null>(null);
+  // Asking waits for the dataset list, so a first question cannot go out unscoped.
+  const [datasetsLoaded, setDatasetsLoaded] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [runs, setRuns] = useState<Record<string, RunDetail>>({});
@@ -35,7 +55,14 @@ export function App() {
   const [atSequence, setAtSequence] = useState<number | null>(null);
   const [charts, setCharts] = useState<ChartSpec[] | null>(null);
   const [comparison, setComparison] = useState<RunComparison | null>(null);
-  const [graphExpanded, setGraphExpanded] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const applyMode = (mode: Mode) => {
+    const preset = MODES.find((m) => m.mode === mode)!;
+    setChatOpen(preset.chat);
+    setInspectorOpen(preset.inspector);
+  };
+  const currentMode = MODES.find((m) => m.chat === chatOpen && m.inspector === inspectorOpen)?.mode ?? null;
   // Bumped on every claim selection, so re-selecting the same claim re-focuses the graph.
   const [claimFocusNonce, setClaimFocusNonce] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -48,9 +75,12 @@ export function App() {
     selectedRunRef.current = selectedRunId;
   }, [selectedRunId]);
 
-  const startConversation = useCallback(async () => {
+  // `dataset` (a source ID) switches the scope only once the new conversation exists,
+  // so a failed switch leaves the old conversation and its scope together.
+  const startConversation = useCallback(async (dataset?: string) => {
     try {
       const conversation = await api.createConversation();
+      if (dataset !== undefined) setDatasetId(dataset);
       setConversationId(conversation.id);
       setMessages([]);
       setRuns({});
@@ -69,7 +99,15 @@ export function App() {
   useEffect(() => {
     if (initialized.current) return; // StrictMode runs effects twice in development
     initialized.current = true;
-    api.demo().then(setDemo).catch(() => setDemo(null));
+    const demoInfo = api.demo().catch(() => null);
+    void demoInfo.then(setDemo);
+    Promise.all([api.datasets(), demoInfo])
+      .then(([list, info]) => {
+        setDatasets(list);
+        setDatasetId(defaultDataset(list, info)?.id ?? null);
+      })
+      .catch(() => setDatasets([]))
+      .finally(() => setDatasetsLoaded(true));
     void startConversation();
   }, [startConversation]);
 
@@ -180,7 +218,7 @@ export function App() {
     setError(null);
     let runId: string;
     try {
-      runId = (await api.ask(conversationId, question)).run_id;
+      runId = (await api.ask(conversationId, question, datasetId ?? undefined)).run_id;
     } catch (e) {
       setError(errorMessage(e));
       return;
@@ -280,25 +318,66 @@ export function App() {
           <h1>TraceVA</h1>
           <span>explainable agentic visual analytics · prototype</span>
         </div>
-        {demo?.enabled && <div className="demo-notice">{demo.notice}</div>}
+        {datasets.length > 0 && (
+          <label className="dataset-picker">
+            <span>Dataset</span>
+            <select
+              value={datasetId ?? ""}
+              disabled={activeRunId !== null}
+              onChange={(e) => {
+                // A conversation stays on one dataset: switching starts a new one.
+                void startConversation(e.target.value);
+              }}
+            >
+              {datasets.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.row_count.toLocaleString()} rows)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="mode-switch" role="group" aria-label="Layout">
+          {MODES.map((m) => (
+            <button key={m.mode} type="button" aria-pressed={currentMode === m.mode} onClick={() => applyMode(m.mode)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {demo?.enabled && (
+          <details className="demo-notice">
+            <summary>Demo mode: replayed model responses</summary>
+            <p>{demo.notice}</p>
+          </details>
+        )}
       </header>
       <div className="visually-hidden" aria-live="polite">
         {announcement}
       </div>
-      <main className={`layout${graphExpanded ? " graph-expanded" : ""}`}>
+      <main className={`layout${chatOpen ? "" : " chat-closed"}${inspectorOpen ? "" : " inspector-closed"}`}>
+        {!chatOpen && <Rail label="Conversation" controls="chat-panel" onOpen={() => setChatOpen(true)} />}
         <ChatPanel
+          id="chat-panel"
+          collapsed={!chatOpen}
+          onCollapse={() => setChatOpen(false)}
           messages={messages}
           runs={runs}
           activeRunId={activeRunId}
           selectedClaimId={selectedClaimId}
           demo={demo}
+          dataset={datasets.find((d) => d.id === datasetId)?.name ?? null}
+          ready={datasetsLoaded}
           error={error}
           onAsk={ask}
           onSelectClaim={selectClaim}
           onNewConversation={() => void startConversation()}
         />
+        {!inspectorOpen && <Rail label="Claim and evidence" controls="inspector-panel" onOpen={() => setInspectorOpen(true)} />}
         {selectedRun ? (
           <ClaimInspector
+            id="inspector-panel"
+            collapsed={!inspectorOpen}
+            onCollapse={() => setInspectorOpen(false)}
             run={selectedRun}
             parent={selectedRun.branch ? runs[selectedRun.branch.parent_run_id] : undefined}
             claim={selectedClaim}
@@ -313,9 +392,10 @@ export function App() {
             onCloseComparison={() => setComparison(null)}
           />
         ) : (
-          <section className="panel inspector">
+          <section id="inspector-panel" className="panel inspector" hidden={!inspectorOpen}>
             <header className="panel-header">
               <h2>Claim and evidence</h2>
+              <CollapseButton label="Claim and evidence" controls="inspector-panel" onCollapse={() => setInspectorOpen(false)} />
             </header>
             <p className="empty">Answers appear here with their charts, evidence, and assumptions.</p>
           </section>
@@ -328,10 +408,13 @@ export function App() {
           onSequence={setAtSequence}
           claimFocusNonce={claimFocusNonce}
           onOpenRun={(id) => selectRun(id)}
-          expanded={graphExpanded}
-          onToggleExpanded={() => setGraphExpanded((v) => !v)}
+          // The canvas remounts (and refits) whenever its column width changes.
+          layoutKey={`${chatOpen}:${inspectorOpen}`}
+          wide={!inspectorOpen}
+          focused={currentMode === "graph"}
+          onToggleFocus={() => applyMode(currentMode === "graph" ? "overview" : "graph")}
           onShowInInspector={(id) => {
-            setGraphExpanded(false);
+            setInspectorOpen(true);
             if (selectedRunId) selectClaim(selectedRunId, id);
           }}
           onSelectNode={(id, type) => {
@@ -346,3 +429,4 @@ export function App() {
     </div>
   );
 }
+

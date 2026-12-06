@@ -19,7 +19,7 @@ import dataclasses
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -103,6 +103,14 @@ class ConversationBusyError(RuntimeError):
 
 class UnknownRunError(LookupError):
     pass
+
+
+class UnknownDatasetSourceError(LookupError):
+    """A dataset scope names a source that is not registered."""
+
+
+class DatasetScopeChangedError(ValueError):
+    """A conversation keeps one dataset scope: its earlier turns name that scope's IDs."""
 
 
 class UnknownClaimError(LookupError):
@@ -243,24 +251,51 @@ class AgentOrchestrator:
         """Start and execute a run synchronously (CLI, tests)."""
         return self.run(self.start(question, conversation_id))
 
-    def start(self, question: str, conversation_id: str | None = None) -> PendingRun:
+    def start(
+        self,
+        question: str,
+        conversation_id: str | None = None,
+        dataset_ids: Sequence[str] | None = None,
+    ) -> PendingRun:
         """Persist the question and a 'running' run; fast, raises on caller errors.
 
-        Raises UnknownConversationError, ConversationBusyError, or (replay clients only)
-        UnknownDemoQuestionError. The run must then be executed with `run()` on this
-        same orchestrator instance.
+        `dataset_ids` (source IDs) limits the datasets the model sees; None means every
+        registered dataset. Raises UnknownConversationError, UnknownDatasetSourceError,
+        ConversationBusyError, or (replay clients only) UnknownDemoQuestionError. The run
+        must then be executed with `run()` on this same orchestrator instance.
         """
+        if dataset_ids is not None and not dataset_ids:
+            raise ValueError("dataset_ids must name at least one source (None means all)")
+        scope = sorted(set(dataset_ids)) if dataset_ids is not None else None
         if conversation_id is not None:  # unknown conversation takes precedence (404)
             with self._sessions() as session:
                 if session.get(Conversation, conversation_id) is None:
                     raise UnknownConversationError(f"unknown conversation: {conversation_id}")
+        datasets = self._dataset_context(dataset_ids)
+        if dataset_ids is not None:  # an unknown source (404) before a scope change (409)
+            missing = sorted(set(dataset_ids) - {d["source_id"] for d in datasets})
+            if missing:
+                raise UnknownDatasetSourceError(f"unknown dataset source: {', '.join(missing)}")
+        if conversation_id is not None:
+            with self._sessions() as session:
+                # Earlier turns (history) name their scope's view IDs: keep one scope.
+                last = session.scalar(
+                    select(AnalysisRun)
+                    .where(AnalysisRun.conversation_id == conversation_id)
+                    .order_by(AnalysisRun.created_at.desc())
+                    .limit(1)
+                )
+                if last is not None and (last.config_json or {}).get("dataset_scope") != scope:
+                    raise DatasetScopeChangedError(
+                        "this conversation uses another dataset scope; start a new conversation"
+                    )
         # Optional hook (replay clients): bind to the question before describe() is
-        # snapshotted into the run config. May raise to reject the question up front.
+        # snapshotted into the run config. May raise to reject the question up front,
+        # including a recording whose datasets are not in this run's scope.
         bind = getattr(self._llm, "bind_question", None)
         if callable(bind):
-            bind(question)
-        datasets = self._dataset_context()
-        return self._start_run(question, conversation_id, datasets)
+            bind(question, datasets=[d["name"] for d in datasets])
+        return self._start_run(question, conversation_id, datasets, scope=scope)
 
     def start_challenge(self, run_id: str, target_claim_id: str, text: str) -> PendingRun:
         """Start a challenge branch: a child run of `run_id` that re-examines one of its
@@ -286,6 +321,9 @@ class AgentOrchestrator:
                     f"run {run_id} is {parent.status}; only completed runs can be challenged",
                 )
             conversation_id = parent.conversation_id
+            # A branch keeps its parent's explicit dataset scope; unscoped runs (and runs
+            # from before scoping) stay unscoped, so they see every registered dataset.
+            scope: list[str] | None = (parent.config_json or {}).get("dataset_scope")
             lineage = self._lineage(session, run_id)
             prompt = self._challenge_prompt(session, parent, claim, text)
             # Replay (demo) clients replay recorded challenges only: bind before the run
@@ -298,12 +336,18 @@ class AgentOrchestrator:
                     "DEMO_CHALLENGES_UNAVAILABLE",
                     "challenges are not available in demo (replay) mode",
                 )
-        datasets = self._dataset_context()
+        datasets = self._dataset_context(scope)
+        if scope is not None and len(datasets) != len(set(scope)):
+            raise ChallengeNotAllowedError(
+                "DATASET_UNAVAILABLE",
+                f"run {run_id} used a dataset that is no longer registered",
+            )
         return self._start_run(
             text,
             conversation_id,
             datasets,
             challenge=(run_id, target_claim_id, lineage, prompt),
+            scope=scope,
         )
 
     @staticmethod
@@ -930,9 +974,13 @@ class AgentOrchestrator:
 
     # ------------------------------------------------------------------ records
 
-    def _dataset_context(self) -> list[dict[str, Any]]:
+    def _dataset_context(self, source_ids: Sequence[str] | None = None) -> list[dict[str, Any]]:
+        """Registered datasets in registration order; only `source_ids` when given."""
         with self._sessions() as session:
-            sources = session.scalars(select(DatasetSource).order_by(DatasetSource.created_at))
+            query = select(DatasetSource).order_by(DatasetSource.created_at)
+            if source_ids is not None:
+                query = query.where(DatasetSource.id.in_(list(source_ids)))
+            sources = session.scalars(query)
             return [
                 {
                     "source_id": src.id,
@@ -959,8 +1007,11 @@ class AgentOrchestrator:
         conversation_id: str | None,
         datasets: list[dict[str, Any]],
         challenge: tuple[str, str, tuple[str, ...], str] | None = None,
+        scope: list[str] | None = None,
     ) -> PendingRun:
-        """`challenge` = (parent run, target claim, parent lineage, model-visible brief)."""
+        """`challenge` = (parent run, target claim, parent lineage, model-visible brief).
+        `scope`: the explicit dataset scope (sorted source IDs), recorded only when set, so
+        unscoped run configs are unchanged."""
         s = self._settings
         config = {
             "llm": self._llm.describe(),
@@ -977,6 +1028,8 @@ class AgentOrchestrator:
         }
         if challenge is not None:
             config["challenge"] = {"parent_run_id": challenge[0], "target_claim_id": challenge[1]}
+        if scope is not None:
+            config["dataset_scope"] = scope
         with write_transaction(self._sessions) as session:
             if conversation_id is None:
                 conversation = Conversation()
