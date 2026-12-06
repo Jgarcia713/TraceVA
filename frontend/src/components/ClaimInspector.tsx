@@ -13,8 +13,12 @@ import {
 import { describeOperation, shortId } from "../format";
 import { BranchBanner, ChallengeForm, ChildBranches, ComparisonView, DemoChallenges } from "./Branches";
 import { ChartView } from "./ChartView";
+import { CollapseButton } from "./PanelChrome";
 
 interface Props {
+  id: string;
+  collapsed: boolean;
+  onCollapse: () => void;
   run: RunDetail;
   parent: RunDetail | undefined;
   claim: ClaimOut | null;
@@ -31,6 +35,9 @@ interface Props {
 }
 
 export function ClaimInspector({
+  id,
+  collapsed,
+  onCollapse,
   run,
   parent,
   claim,
@@ -45,10 +52,13 @@ export function ClaimInspector({
   onCloseComparison,
 }: Props) {
   return (
-    <section className="panel inspector">
+    <section id={id} className="panel inspector" hidden={collapsed}>
       <header className="panel-header">
         <h2>Claim and evidence</h2>
-        <RunMeta run={run} />
+        <span className="panel-actions">
+          <RunMeta run={run} />
+          <CollapseButton label="Claim and evidence" controls={id} onCollapse={onCollapse} />
+        </span>
       </header>
 
       <BranchBanner

@@ -12,9 +12,18 @@ import {
 } from "./api";
 import { ChatPanel } from "./components/ChatPanel";
 import { ClaimInspector } from "./components/ClaimInspector";
+import { CollapseButton, Rail } from "./components/PanelChrome";
 import { ProvenanceGraph } from "./components/ProvenanceGraph";
 
 const POLL_MS = 600;
+
+// Layout presets (the panel open/closed state is the source of truth; a preset sets it).
+type Mode = "overview" | "graph" | "results";
+const MODES: { mode: Mode; label: string; chat: boolean; inspector: boolean }[] = [
+  { mode: "overview", label: "Overview", chat: true, inspector: true },
+  { mode: "results", label: "Results focus", chat: false, inspector: true },
+  { mode: "graph", label: "Graph focus", chat: false, inspector: false },
+];
 const MAX_POLL_DELAY_MS = 8000;
 const MAX_POLL_FAILURES = 10; // about a minute of retries with backoff
 const RETRY_PREFIX = "Connection problem";
@@ -35,7 +44,14 @@ export function App() {
   const [atSequence, setAtSequence] = useState<number | null>(null);
   const [charts, setCharts] = useState<ChartSpec[] | null>(null);
   const [comparison, setComparison] = useState<RunComparison | null>(null);
-  const [graphExpanded, setGraphExpanded] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const applyMode = (mode: Mode) => {
+    const preset = MODES.find((m) => m.mode === mode)!;
+    setChatOpen(preset.chat);
+    setInspectorOpen(preset.inspector);
+  };
+  const currentMode = MODES.find((m) => m.chat === chatOpen && m.inspector === inspectorOpen)?.mode ?? null;
   // Bumped on every claim selection, so re-selecting the same claim re-focuses the graph.
   const [claimFocusNonce, setClaimFocusNonce] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -280,13 +296,24 @@ export function App() {
           <h1>TraceVA</h1>
           <span>explainable agentic visual analytics · prototype</span>
         </div>
+        <div className="mode-switch" role="group" aria-label="Layout">
+          {MODES.map((m) => (
+            <button key={m.mode} type="button" aria-pressed={currentMode === m.mode} onClick={() => applyMode(m.mode)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
         {demo?.enabled && <div className="demo-notice">{demo.notice}</div>}
       </header>
       <div className="visually-hidden" aria-live="polite">
         {announcement}
       </div>
-      <main className={`layout${graphExpanded ? " graph-expanded" : ""}`}>
+      <main className={`layout${chatOpen ? "" : " chat-closed"}${inspectorOpen ? "" : " inspector-closed"}`}>
+        {!chatOpen && <Rail label="Conversation" controls="chat-panel" onOpen={() => setChatOpen(true)} />}
         <ChatPanel
+          id="chat-panel"
+          collapsed={!chatOpen}
+          onCollapse={() => setChatOpen(false)}
           messages={messages}
           runs={runs}
           activeRunId={activeRunId}
@@ -297,8 +324,12 @@ export function App() {
           onSelectClaim={selectClaim}
           onNewConversation={() => void startConversation()}
         />
+        {!inspectorOpen && <Rail label="Claim and evidence" controls="inspector-panel" onOpen={() => setInspectorOpen(true)} />}
         {selectedRun ? (
           <ClaimInspector
+            id="inspector-panel"
+            collapsed={!inspectorOpen}
+            onCollapse={() => setInspectorOpen(false)}
             run={selectedRun}
             parent={selectedRun.branch ? runs[selectedRun.branch.parent_run_id] : undefined}
             claim={selectedClaim}
@@ -313,9 +344,10 @@ export function App() {
             onCloseComparison={() => setComparison(null)}
           />
         ) : (
-          <section className="panel inspector">
+          <section id="inspector-panel" className="panel inspector" hidden={!inspectorOpen}>
             <header className="panel-header">
               <h2>Claim and evidence</h2>
+              <CollapseButton label="Claim and evidence" controls="inspector-panel" onCollapse={() => setInspectorOpen(false)} />
             </header>
             <p className="empty">Answers appear here with their charts, evidence, and assumptions.</p>
           </section>
@@ -328,10 +360,13 @@ export function App() {
           onSequence={setAtSequence}
           claimFocusNonce={claimFocusNonce}
           onOpenRun={(id) => selectRun(id)}
-          expanded={graphExpanded}
-          onToggleExpanded={() => setGraphExpanded((v) => !v)}
+          // The canvas remounts (and refits) whenever its column width changes.
+          layoutKey={`${chatOpen}:${inspectorOpen}`}
+          wide={!inspectorOpen}
+          focused={currentMode === "graph"}
+          onToggleFocus={() => applyMode(currentMode === "graph" ? "overview" : "graph")}
           onShowInInspector={(id) => {
-            setGraphExpanded(false);
+            setInspectorOpen(true);
             if (selectedRunId) selectClaim(selectedRunId, id);
           }}
           onSelectNode={(id, type) => {
@@ -346,3 +381,4 @@ export function App() {
     </div>
   );
 }
+

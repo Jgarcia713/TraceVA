@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { DemoInfo, MessageOut, RunDetail } from "../api";
+import { CollapseButton } from "./PanelChrome";
 
 interface Props {
+  id: string;
+  collapsed: boolean;
+  onCollapse: () => void;
   messages: MessageOut[];
   runs: Record<string, RunDetail>;
   activeRunId: string | null;
@@ -32,12 +36,15 @@ export function ChatPanel(props: Props) {
   };
 
   return (
-    <section className="panel chat">
+    <section id={props.id} className="panel chat" hidden={props.collapsed}>
       <header className="panel-header">
         <h2>Conversation</h2>
-        <button className="link" onClick={props.onNewConversation} disabled={busy}>
-          New conversation
-        </button>
+        <span className="panel-actions">
+          <button className="link" onClick={props.onNewConversation} disabled={busy}>
+            New conversation
+          </button>
+          <CollapseButton label="Conversation" controls={props.id} onCollapse={props.onCollapse} />
+        </span>
       </header>
 
       <div className="messages" ref={scroller}>

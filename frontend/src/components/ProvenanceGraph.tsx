@@ -135,8 +135,13 @@ interface Props {
   onSequence: (seq: number | null) => void;
   onSelectNode: (nodeId: string, type: string) => void;
   onOpenRun: (runId: string) => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
+  /** Changes whenever the panel's width changes (panels opened or collapsed). */
+  layoutKey: string;
+  /** The inspector is hidden: details (claims too) dock to the right of the canvas. */
+  wide: boolean;
+  /** Graph focus mode is on. */
+  focused: boolean;
+  onToggleFocus: () => void;
   onShowInInspector: (claimId: string) => void;
 }
 
@@ -149,8 +154,10 @@ export function ProvenanceGraph({
   onSequence,
   onSelectNode,
   onOpenRun,
-  expanded,
-  onToggleExpanded,
+  layoutKey,
+  wide,
+  focused,
+  onToggleFocus,
   onShowInInspector,
 }: Props) {
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -188,7 +195,7 @@ export function ProvenanceGraph({
   // Sizes belong to one React Flow instance (one `flowKey`): a remount or another run's
   // graph starts empty, so a node with the same ID but other content is measured afresh.
   const measured = useRef({ key: "", sizes: new Map<string, { width: number; height: number }>() });
-  const flowKey = graph ? `${graph.run_id}:${show.assumption}:${show.message}:${expanded}` : "";
+  const flowKey = graph ? `${graph.run_id}:${show.assumption}:${show.message}:${layoutKey}` : "";
   if (measured.current.key !== flowKey) measured.current = { key: flowKey, sizes: new Map() };
   const onNodesChange = (changes: NodeChange<Node<ProvData>>[]) => {
     for (const c of changes)
@@ -275,11 +282,11 @@ export function ProvenanceGraph({
   const kindsPresent = LEGEND.filter((k) => visible?.nodes.some((n) => k.types.includes(n.type)));
 
   return (
-    <section className="panel graph">
+    <section className={`panel graph${wide ? " wide" : ""}`}>
       <header className="panel-header graph-header">
         <h2>Provenance graph</h2>
-        <button type="button" className="link" aria-pressed={expanded} onClick={onToggleExpanded}>
-          {expanded ? "Collapse graph" : "Expand graph"}
+        <button type="button" className="link" aria-pressed={focused} onClick={onToggleFocus}>
+          {focused ? "Exit graph focus" : "Graph focus"}
         </button>
         {!runNode && graph && atSequence !== null && (
           <p className="graph-run">
@@ -357,7 +364,7 @@ export function ProvenanceGraph({
           <p className="empty">The graph appears when a run starts.</p>
         )}
       </div>
-      {focusNode && (focusNode.type !== "claim" || expanded) && (
+      {focusNode && (focusNode.type !== "claim" || wide) && (
         <NodeDetails
           node={focusNode}
           onClose={() => setFocusId(null)}
@@ -400,8 +407,8 @@ export function ProvenanceGraph({
   );
 }
 
-/** Details of a node. Claims normally open in the inspector; while the graph is expanded
- *  (inspector hidden) they are shown here with a way back. */
+/** Details of a node. Claims normally open in the inspector; while the inspector is
+ *  hidden they are shown here with a way back. */
 function NodeDetails({
   node,
   onClose,
