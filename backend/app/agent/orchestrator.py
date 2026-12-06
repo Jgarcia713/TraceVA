@@ -271,6 +271,13 @@ class AgentOrchestrator:
             with self._sessions() as session:
                 if session.get(Conversation, conversation_id) is None:
                     raise UnknownConversationError(f"unknown conversation: {conversation_id}")
+        datasets = self._dataset_context(dataset_ids)
+        if dataset_ids is not None:  # an unknown source (404) before a scope change (409)
+            missing = sorted(set(dataset_ids) - {d["source_id"] for d in datasets})
+            if missing:
+                raise UnknownDatasetSourceError(f"unknown dataset source: {', '.join(missing)}")
+        if conversation_id is not None:
+            with self._sessions() as session:
                 # Earlier turns (history) name their scope's view IDs: keep one scope.
                 last = session.scalar(
                     select(AnalysisRun)
@@ -282,11 +289,6 @@ class AgentOrchestrator:
                     raise DatasetScopeChangedError(
                         "this conversation uses another dataset scope; start a new conversation"
                     )
-        datasets = self._dataset_context(dataset_ids)
-        if dataset_ids is not None:
-            missing = sorted(set(dataset_ids) - {d["source_id"] for d in datasets})
-            if missing:
-                raise UnknownDatasetSourceError(f"unknown dataset source: {', '.join(missing)}")
         # Optional hook (replay clients): bind to the question before describe() is
         # snapshotted into the run config. May raise to reject the question up front,
         # including a recording whose datasets are not in this run's scope.

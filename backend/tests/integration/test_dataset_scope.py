@@ -240,6 +240,8 @@ def test_a_conversation_keeps_one_scope(
     for other in ([copy["source_id"]], None):
         with pytest.raises(DatasetScopeChangedError):
             again.start("And now?", done.conversation_id, dataset_ids=other)
+    with pytest.raises(UnknownDatasetSourceError):  # 404 before 409 (review finding)
+        again.start("And now?", done.conversation_id, dataset_ids=["src_nope"])
     assert again.start("And now?", done.conversation_id, dataset_ids=[adult["source_id"]])
 
 

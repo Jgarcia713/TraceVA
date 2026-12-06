@@ -1,6 +1,6 @@
 # Frontend layout experiment (Phase 5 demo, 2026-12-05)
 
-**Status:** built on the branch `frontend-layout-experiment`, from `main` at `2fe8f7c`. Each stage was confirmed by the project owner before its commit. Whether to merge the branch into `main` has **not been decided**.
+**Status:** built on the branch `frontend-layout-experiment`, from `main` at `2fe8f7c`. Each stage was confirmed by the project owner before its commit. Merged into `main` on 2026-12-05, after a final code review, at the project owner's request.
 
 ## Why
 In the demo, the chat and the claim inspector read well, but the provenance graph was still hard to follow (see `graph-rework.md`). The main cause was space: the three panels got roughly equal widths, and the graph needs much more. The project owner also wanted to collapse the chat while digging into results, and to group the recorded demo questions by dataset.
@@ -103,6 +103,16 @@ The list is built from the graph, so it follows the timeline slider. Selecting a
     - keyboard focus follows a panel when it is hidden or reopened.
   - **Not a bug (1):** an operation→claim edge "merging" a verified and an unverified citation. It cannot happen, because an operation has one evidence. The misleading "strongest origin" code was removed.
   - **Not changed (1):** the part D substring note again.
+
+- **Final review before the merge: 7 findings.**
+  - **Fixed (3):**
+    - an unknown `dataset_id` in a scoped conversation now gets 404 `UNKNOWN_SOURCE` instead of 409;
+    - the replay error now also says the dataset must be registered;
+    - the question placeholder no longer suggests an Adult question for other datasets.
+  - **Not changed (4):**
+    - the part D substring note, and recordings with no `dataset` (both above);
+    - `tasks.py` re-reads a table for every reference computation: a speed issue in evaluation code;
+    - `databench.py` `cell()` could JSON-quote numpy scalars: frozen evaluation code, and it did not happen, since every converted table passed the round-trip check and all 20 references equal the gold answers.
 
 ## Known limitations
 - **Looping "reads" arrows:** they point against the left-to-right layout, as in the full graph.

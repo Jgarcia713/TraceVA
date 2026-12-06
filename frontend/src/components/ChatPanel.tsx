@@ -126,7 +126,7 @@ export function ChatPanel(props: Props) {
           id="question"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={running ? "Analysis running…" : props.ready ? "e.g. Mean hours for people over 40?" : "Loading datasets…"}
+          placeholder={running ? "Analysis running…" : props.ready ? (dataset ? `Ask a question about ${dataset}…` : "Ask a question…") : "Loading datasets…"}
           disabled={busy}
           autoComplete="off"
         />

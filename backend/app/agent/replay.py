@@ -146,7 +146,8 @@ class ReplayLLMClient:
         needed = sorted({d["name"] for d in recorded.datasets})
         if datasets is not None and not set(needed) <= set(datasets):
             raise UnknownDemoQuestionError(
-                f"this question was recorded on {', '.join(needed)}; select that dataset"
+                f"this question was recorded on {', '.join(needed)}; select that dataset "
+                "(it must also be registered in this database)"
             )
         self._recorded = recorded
 
