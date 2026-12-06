@@ -1,0 +1,91 @@
+order,verdict,note
+1,ok,most common category (proportions)
+2,gold,"the table has no Education column, so the answer cannot be recomputed"
+3,ok,max alcohol then the quality of that row; ties checked by the gold check
+4,distinct,
+5,gold,recomputed count of insulin > 150 is 153 (gold 187)
+6,ok,filter stroke = 1 then most common work_type
+7,gold,recomputed count of fatalities > 0 is 9231 (gold 0)
+8,ok,max
+9,ok,filter community = 16744206 then count
+10,distinct,
+11,ok,max quantity then the description of that row
+12,ok,max
+13,ok,filter stroke = 1 then count
+14,distinct,
+15,ok,max
+16,ok,mean
+17,ok,most common category
+18,distinct,
+19,ok,least common category; readable only if the column has at most 30 categories (checked on the table)
+20,ok,mean
+21,ok,most common category
+22,ok,most common category
+23,ok,filter year_introduced = 2000 then count
+24,ok,max monthly charge then the customer of that row
+25,ok,max price then the reference of that row
+26,ok,most common category
+27,ok,filter legs = 2 then count
+28,rank,least common item among many (more than 30) categories; proportions keep the 30 most common
+29,ok,most common category
+30,ok,max defense then type1 of that row
+31,ok,max unit price then the description of that row
+32,distinct,
+33,ok,max reviews then the property type of that row
+34,distinct,
+35,ok,most common category
+36,ok,most common category
+37,ok,max
+38,ok,mode of a numeric column via group_by counts
+39,ok,filter country = United Kingdom then count
+40,table,converted CSV is 187 MB (limit 100 MB)
+41,distinct,
+42,ok,max absences then the school of that row
+43,ok,max weight then the name of that row
+44,ok,mean
+45,ok,max legs then class_type of that row
+46,ok,mean
+47,ok,filter country and language then max year
+48,distinct,
+49,ok,filter higher = yes then mean age
+50,ok,filter loans > 1 then count
+51,ok,filter country = IND then count
+52,ok,most common category
+53,ok,filter verified = True then count
+54,ok,min year then filter rank 1 then the song
+55,ok,max
+56,distinct,
+57,ok,most common category
+58,ok,most common category
+59,ok,most common category with a stated tie rule
+60,distinct,
+61,ok,max score then the season of that row
+62,ok,filter male then mean
+63,ok,mode of a numeric column via group_by counts
+64,ok,most common category
+65,distinct,
+66,ok,filter left and sales then most common salary
+67,ok,median
+68,ok,max speed then the manufacturer of that row
+69,ok,filter food name then the scientific name
+70,distinct,
+71,ok,max
+72,unclear,age bins overlap at 18 and 30 and are not defined by the data
+73,rank,least common country among many (more than 30) categories
+74,ok,mean
+75,date,earliest year-month needs date ordering
+76,distinct,
+77,ok,median
+78,ok,most common name
+79,ok,most common category
+80,unclear,"""airport area"" is not defined by the table (Airport_fee > 0 is one reading)"
+81,rank,highest group mean among many (more than 30) events; summaries return at most 30 groups
+82,ok,max y then the name of that row
+83,ok,max fixed acidity then the quality of that row
+84,ok,least common of 7 weekdays
+85,ok,max page rank then the name of that row
+86,ok,max n then the mean extraversion of that profession
+87,unclear,many companies share the lowest rating
+88,ok,max
+89,ok,mean
+90,ok,most common category

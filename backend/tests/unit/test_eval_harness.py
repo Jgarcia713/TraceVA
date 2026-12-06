@@ -21,7 +21,7 @@ sys.path.insert(0, str(BACKEND_DIR / "scripts" / "eval"))
 import run_eval  # noqa: E402
 import score  # noqa: E402
 import verify_provenance  # noqa: E402
-from tasks import PITFALL, TASKS  # noqa: E402
+from tasks import DATA_DIR, EXTERNAL, PITFALL, TASKS  # noqa: E402
 
 
 @pytest.mark.parametrize(
@@ -404,3 +404,67 @@ def test_cohens_kappa() -> None:
     # observed 0.5, expected 0.5 (both raters split 50/50): no agreement beyond chance
     pairs = [("correct", "correct"), ("correct", "wrong"), ("wrong", "correct"), ("wrong", "wrong")]
     assert label_sheet.kappa(pairs) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Part D: DataBench (docs/implementation/m5-databench.md)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("task", EXTERNAL, ids=lambda t: t.id)
+def test_databench_reference_matches_gold(task: Any) -> None:
+    """The gold check of the protocol: our independent answer equals DataBench's."""
+    if not (DATA_DIR / "databench" / f"{task.dataset}.csv").is_file():
+        pytest.skip("DataBench tables not fetched (scripts/eval/databench.py convert)")
+    reference = task.reference()
+    if reference.category is not None:
+        assert reference.category.casefold() == task.gold.casefold()
+    else:
+        assert reference.values["answer"] == pytest.approx(float(task.gold), rel=1e-9)
+
+
+def test_category_answers_are_matched_as_text() -> None:
+    reference = score.Reference({}, category="PAPER CRAFT , LITTLE BIRDIE")
+    hit = [
+        {
+            "text": "It is 'Paper craft, little  birdie'.",
+            "cited": [{"v": "PAPER CRAFT , LITTLE BIRDIE"}],
+        }
+    ]
+    miss = [{"text": "It is paper craft.", "cited": [{"v": "PAPER CRAFT"}]}]
+    assert score.value_checks(reference, hit) == {
+        "stated": 1.0, "missing_values": "", "evidence_has_answer": True,
+    }  # fmt: skip
+    assert score.value_checks(reference, miss) == {
+        "stated": 0.0, "missing_values": "answer", "evidence_has_answer": False,
+    }  # fmt: skip
+
+
+def test_databench_column_names() -> None:
+    import databench
+
+    names = ["What is your eye color? 👁️", "Savings Account", "2nd", "a-b", "a_b", "x" * 80, "?"]
+    mapped = databench.snake(names)
+    assert list(mapped.values()) == [
+        "what_is_your_eye_color", "savings_account", "c_2nd", "a_b", "a_b_2", "x" * 63, "column",
+    ]  # fmt: skip
+    assert databench.dataset_name("042_Predict") == "predict_042"
+
+
+def test_external_smoke_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pipeline runs a part D task end to end (the smoke model gives no answer)."""
+    if not (DATA_DIR / "databench" / "clustering_064.csv").is_file():
+        pytest.skip("DataBench tables not fetched (scripts/eval/databench.py convert)")
+    out = tmp_path / "d"
+    monkeypatch.setattr(
+        sys, "argv", ["run_eval", "--out", str(out), "--suite", "external", "--tasks", "D15",
+                      "--trials", "1", "--smoke"],
+    )  # fmt: skip
+    assert run_eval.main() == 0
+    monkeypatch.setattr(sys, "argv", ["score", "--out", str(out)])
+    assert score.main() == 0
+    rows = list(csv.DictReader((out / "scores.csv").open(encoding="utf-8")))
+    assert [(r["task"], r["suite"], r["initial_status"], r["correct"]) for r in rows] == [
+        ("D15", "external", "completed", "False")
+    ]
+    assert "## Part D" in (out / "report.md").read_text(encoding="utf-8")

@@ -83,7 +83,9 @@ class SmokeModel:
                 ]
             )
         evidence = seen[-1]
-        if reference.column is None:
+        if self.task.suite == "external":  # it has no recipe for these: it answers nothing
+            text = f"The dataset has {evidence['result']['row_count']:,} rows."
+        elif reference.column is None:
             missing = {c["name"]: c["n_missing"] for c in evidence["result"]["columns"]}
             text = f"The workclass is unknown for {missing['workclass']:,} people."
         else:

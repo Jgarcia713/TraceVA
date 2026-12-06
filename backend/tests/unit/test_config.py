@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.analysis.registry import registrable_datasets
+from app.analysis.registry import DATASETS, registrable_datasets
 from app.config import Settings
 from tests.reference import FIXTURES_DIR
 
@@ -22,5 +22,10 @@ def test_secret_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_registration_script_excludes_test_fixtures() -> None:
     names = registrable_datasets()
     assert "adult_sample" not in names
-    # Adult plus the synthetic evaluation sets (registered one per eval database).
-    assert names == sorted(["adult", "admissions", "coffee", "salaries", "survey", "wait_times"])
+    # Adult, the synthetic evaluation sets, and the 20 DataBench tables (part D); the
+    # evaluation sets are registered one per eval database.
+    databench = [n for n in names if DATASETS[n].relative_path.startswith("databench/")]
+    assert len(databench) == 20
+    assert sorted(set(names) - set(databench)) == sorted(
+        ["adult", "admissions", "coffee", "salaries", "survey", "wait_times"]
+    )

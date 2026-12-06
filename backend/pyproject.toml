@@ -27,6 +27,10 @@ dev = [
     "mypy>=1.10",
     "pandas-stubs",
 ]
+# Only scripts/eval/databench.py needs it, to read DataBench's parquet files (M5 part D).
+databench = [
+    "pyarrow>=15",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

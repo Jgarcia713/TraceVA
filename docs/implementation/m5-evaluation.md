@@ -7,7 +7,7 @@ Phase 4 of the final plan. The harness exists and has been validated with a scri
 - **Part B, pitfalls and challenges:** 5 synthetic datasets, each with one planted pitfall, plus 2 control scenarios where the correct response to the challenge is to confirm.
 - **Part D, provenance integrity** over every evaluation run.
 - **Latency and cost** per run (hosted model; latency includes network time).
-- **Out of scope:** model comparison and the external benchmark subset (presentation feedback; project owner's decision, 2026-12-01).
+- **Out of scope:** model comparison (presentation feedback; project owner's decision, 2026-12-01). The external benchmark subset was dropped on the same date and re-added on 2026-12-03 as part D, 20 DataBench questions; see `m5-databench.md`.
 - **Scoring:** automatic checks for every run, plus a manual interpretation label for **every** claim (project owner's decision, 2026-12-01).
 
 ## Evaluation model (changed 2026-12-02)

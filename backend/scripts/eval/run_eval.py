@@ -14,6 +14,7 @@ from two configurations never mix.
 Usage (from backend/, model settings from .env as for ask.py):
     python scripts/eval/run_eval.py --out ../eval/results/9b-final --trials 3
     python scripts/eval/run_eval.py --out <dir> --tasks A01,B02 --trials 1
+    python scripts/eval/run_eval.py --out <dir> --suite external --trials 5   # part D
     python scripts/eval/run_eval.py --out <dir> --smoke     # scripted model, no Ollama
 
 Spending guard (required for real models): pass the provider's prices in USD per 1M
@@ -227,6 +228,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--tasks", default="", help="comma-separated task IDs (default: all)")
+    parser.add_argument(
+        "--suite", choices=["known", "pitfall", "external"], help="only this suite's tasks"
+    )
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--smoke", action="store_true", help="scripted model; no Ollama")
     parser.add_argument("--max-usd", type=float, help="spending cap for this folder")
@@ -245,6 +249,8 @@ def main() -> int:
 
     settings = get_settings()
     selected = [TASKS[t] for t in args.tasks.split(",") if t] or list(TASKS.values())
+    if args.suite:
+        selected = [t for t in selected if t.suite == args.suite]
     args.out.mkdir(parents=True, exist_ok=True)
     check_manifest(args.out, manifest(settings, args.smoke))
     log = args.out / "runs.jsonl"

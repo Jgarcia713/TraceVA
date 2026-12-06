@@ -5,11 +5,14 @@ pitfall scenarios, `challenge`). References are computed with plain pandas on th
 files and deliberately import nothing from `app.analysis`, so the scores do not check
 the engine against itself.
 
-Two suites:
+Three suites:
 - "known" (part A): Adult questions with a single correct numeric answer.
 - "pitfall" (part B): synthetic datasets with one planted pitfall, each followed by a
   predefined challenge that asks a question without revealing the answer. "Control"
   scenarios have no pitfall: the correct response to the challenge is to confirm.
+- "external" (part D): DataBench questions, drawn and screened as in
+  docs/implementation/m5-databench.md. The reference is recomputed here and must match
+  DataBench's gold answer (tests/unit/test_eval_harness.py checks it when the files exist).
 """
 
 from __future__ import annotations
@@ -57,7 +60,12 @@ def raw(dataset: str) -> pd.DataFrame:
             keep_default_na=False,
         )
     return pd.read_csv(
-        DATA_DIR / "synthetic" / f"{dataset}.csv", keep_default_na=False, na_values=[""]
+        DATA_DIR
+        / ("databench" if dataset in EXTERNAL_DATASETS else "synthetic")
+        / f"{dataset}.csv",
+        keep_default_na=False,
+        na_values=[""],
+        low_memory=False,
     )
 
 
@@ -70,6 +78,7 @@ class Reference:
     rows: rows in the analysed subset; the run must summarize a view of exactly this
         size (equivalent filters such as age > 49 and age >= 50 both pass).
     column, group_by, metric: the summary the answer needs.
+    category: a non-numeric answer (part D); `values` is then empty.
     """
 
     values: dict[str, float]
@@ -78,12 +87,13 @@ class Reference:
     column: str | None = None
     group_by: frozenset[str] = frozenset()
     metric: str | None = None
+    category: str | None = None
 
 
 @dataclass(frozen=True)
 class Task:
     id: str
-    suite: Literal["known", "pitfall"]
+    suite: Literal["known", "pitfall", "external"]
     dataset: str
     question: str
     reference: Callable[[], Reference]
@@ -97,6 +107,8 @@ class Task:
     # these patterns (case-insensitive). The runner falls back to the first claim and
     # records the fallback, so off-target challenges are visible in the review.
     target: tuple[str, ...] = ()
+    # external suite only: DataBench's answer, as published
+    gold: str | None = None
 
 
 # A trap scenario fails on "confirms" (upholding the misleading conclusion) or
@@ -451,4 +463,105 @@ PITFALL: list[Task] = [
     ),
 ]
 
-TASKS: dict[str, Task] = {t.id: t for t in KNOWN + PITFALL}
+# ---------------------------------------------------------------------------
+# Part D: external questions (DataBench), in the order the walk accepted them
+# ---------------------------------------------------------------------------
+
+
+def _answer(value: Any) -> Reference:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return Reference({}, category=str(value))
+    return Reference({"answer": float(value)})
+
+
+def _only(values: pd.Series, what: str) -> Any:
+    unique = values.dropna().unique()
+    if len(unique) != 1:
+        raise ValueError(f"{what}: {len(unique)} candidate answers, so the answer is not unique")
+    return unique[0].item() if hasattr(unique[0], "item") else unique[0]
+
+
+def _mode(
+    dataset: str, column: str, rows: pd.Series | None = None, least: bool = False
+) -> Reference:
+    frame = raw(dataset) if rows is None else raw(dataset)[rows]
+    counts = frame[column].value_counts()
+    tied = counts[counts == (counts.min() if least else counts.max())]
+    return _answer(_only(pd.Series(tied.index), f"{dataset}.{column} mode"))
+
+
+def _at_max(dataset: str, by: str, column: str) -> Reference:
+    frame = raw(dataset)
+    return _answer(_only(frame.loc[frame[by] == frame[by].max(), column], f"{dataset} max {by}"))
+
+
+def _stat(dataset: str, column: str, metric: str) -> Reference:
+    return Reference({"answer": float(getattr(raw(dataset)[column].dropna(), metric)())})
+
+
+def _count(dataset: str, rows: Callable[[pd.DataFrame], pd.Series]) -> Reference:
+    return Reference({"answer": float(rows(raw(dataset)).sum())})
+
+
+def _external(
+    number: int, dataset: str, question: str, gold: str, reference: Callable[[], Reference]
+) -> Task:
+    return Task(f"D{number:02d}", "external", dataset, question, reference, gold=gold)
+
+
+PROFESSIONALS_TITLE = "select_the_title_most_similar_to_your_current_role_or_most_rece"
+
+EXTERNAL: list[Task] = [
+    _external(1, "german_055", "What is the most common savings account status for borrowers?",
+              "Less than 100 DM", lambda: _mode("german_055", "savings_account")),
+    _external(2, "predicting_026",
+              "What is the quality rating of the wine with the highest alcohol content?",
+              "5", lambda: _at_max("predicting_026", "alcohol", "quality")),
+    _external(3, "stroke_038", "What is the most common work type among stroke patients?",
+              "Private",
+              lambda: _mode("stroke_038", "work_type", raw("stroke_038")["stroke"] == 1)),
+    _external(4, "influencers_063", "How many entities have a community identifier of 16744206?",
+              "651", lambda: _count("influencers_063", lambda f: f["community"] == 16744206)),
+    _external(5, "rfm_065",
+              "What is the description of the item with the highest quantity ordered?",
+              "PAPER CRAFT , LITTLE BIRDIE",
+              lambda: _at_max("rfm_065", "quantity", "description")),
+    _external(6, "real_020", "What's the highest price in the dataset?",
+              "17000000.0", lambda: _stat("real_020", "precio", "max")),
+    _external(7, "bank_047", "What is the maximum total transaction amount recorded?",
+              "18484", lambda: _stat("bank_047", "total_trans_amt", "max")),
+    _external(8, "boris_049", "What is the average number of favorites per tweet?",
+              "5081.805590062112", lambda: _stat("boris_049", "favorites_gx_number", "mean")),
+    _external(9, "love_003", "What's the most frequent eye color?",
+              "Brown", lambda: _mode("love_003", "what_is_your_eye_color")),
+    _external(10, "nyc_005", "Which agency is least frequently handling complaints?",
+              "ACS", lambda: _mode("nyc_005", "agency", least=True)),
+    _external(11, "delicatessen_032",
+              "What's the most common marital status among our customers?",
+              "Married", lambda: _mode("delicatessen_032", "marital_status")),
+    _external(12, "roller_013", "How many roller coasters were introduced in the year 2000?",
+              "47", lambda: _count("roller_013", lambda f: f["year_introduced"] == 2000)),
+    _external(13, "telco_021", "Which customer has the highest monthly charge?",
+              "7569-NMZYQ", lambda: _at_max("telco_021", "monthlycharges", "customerid")),
+    _external(14, "professionals_030", "Which title is the most common among participants?",
+              "Data Scientist", lambda: _mode("professionals_030", PROFESSIONALS_TITLE)),
+    _external(15, "clustering_064", "How many animals are there with 2 legs?",
+              "27", lambda: _count("clustering_064", lambda f: f["legs"] == 2)),
+    _external(16, "pokemon_051",
+              "What is the primary type of the Pokémon with the highest defense stat?",
+              "Poison", lambda: _at_max("pokemon_051", "defense", "type1")),
+    _external(17, "airbnb_014",
+              "What is the property type of the listing with the most reviews?",
+              "Entire rental unit",
+              lambda: _at_max("airbnb_014", "number_of_reviews", "property_type")),
+    _external(18, "airbnbs_022", "What is the most common host location?",
+              "New York, New York, United States", lambda: _mode("airbnbs_022", "host_location")),
+    _external(19, "ecommerce_010", "What is the most common rating given by reviewers?",
+              "5", lambda: _mode("ecommerce_010", "rating")),
+    _external(20, "predict_042",
+              "What is the school of the student with the highest number of absences?",
+              "GP", lambda: _at_max("predict_042", "absences", "school")),
+]  # fmt: skip
+EXTERNAL_DATASETS = frozenset(t.dataset for t in EXTERNAL)
+
+TASKS: dict[str, Task] = {t.id: t for t in KNOWN + PITFALL + EXTERNAL}

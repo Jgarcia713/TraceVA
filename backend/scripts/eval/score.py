@@ -18,6 +18,11 @@ Automatic checks (per trial):
   - controls: ok_initial = the reference values are stated; ok_revised = the verdict
     is the expected "confirms" and the corrected values hold
 
+- external suite (D, DataBench): one reference answer, a number or a category
+  - stated: a claim states it (numbers within rounding; categories as text, see
+    `normalized`); evidence_has_answer: cited evidence contains it
+  - correct: completed, stated, and in the cited evidence
+
 Interpretation is not scored automatically: review.csv has one row per claim with an
 empty `interpretation` column (correct / partly / wrong) for a human label.
 
@@ -97,6 +102,22 @@ def flat_numbers(data: Any) -> Iterable[float]:
             yield from flat_numbers(value)
 
 
+def flat_strings(data: Any) -> Iterable[str]:
+    if isinstance(data, str):
+        yield data
+    elif isinstance(data, dict):
+        for value in data.values():
+            yield from flat_strings(value)
+    elif isinstance(data, list):
+        for value in data:
+            yield from flat_strings(value)
+
+
+def normalized(text: str) -> str:
+    """Case-folded, whitespace collapsed, no space before "," or "." (category answers)."""
+    return re.sub(r"\s+([,.])", r"\1", re.sub(r"\s+", " ", text)).strip().casefold()
+
+
 def in_evidence(reference: float, numbers: list[float]) -> bool:
     return any(abs(n - reference) <= 1e-6 * max(1.0, abs(reference)) for n in numbers)
 
@@ -166,6 +187,15 @@ def run_info(session: Session, run_id: str) -> dict[str, Any]:
 
 
 def value_checks(reference: Reference, run_claims: list[dict[str, Any]]) -> dict[str, Any]:
+    if reference.category is not None:
+        answer = normalized(reference.category)
+        said = any(answer in normalized(c["text"]) for c in run_claims)
+        texts = {normalized(t) for c in run_claims for ev in c["cited"] for t in flat_strings(ev)}
+        return {
+            "stated": 1.0 if said else 0.0,
+            "missing_values": "" if said else "answer",
+            "evidence_has_answer": answer in texts,
+        }
     numbers = [n for c in run_claims for n in stated_numbers(c["text"])]
     cited = [n for c in run_claims for ev in c["cited"] for n in flat_numbers(ev)]
     values = reference.values
@@ -206,6 +236,9 @@ def score_trial(session: Session, task: Task, row: dict[str, Any]) -> dict[str, 
     values_ok = completed and checks["stated"] == 1
     if task.suite == "known":
         out["correct"] = values_ok and summary_ok is not False
+        return out
+    if task.suite == "external":
+        out["correct"] = values_ok and checks["evidence_has_answer"]
         return out
 
     assert task.handled is not None or task.control
@@ -280,6 +313,10 @@ def review_rows(
                 is_stated(v, k in reference.proportions, numbers)
                 for k, v in reference.values.items()
             )
+            expected = len(reference.values)
+            if reference.category is not None:
+                hit = int(normalized(reference.category) in normalized(claim["text"]))
+                expected = 1
             rows.append(
                 {
                     "task": task.id,
@@ -295,7 +332,7 @@ def review_rows(
                         else ""
                     ),
                     "verdict": kind or "",
-                    "auto_values_stated": f"{hit}/{len(reference.values)}",
+                    "auto_values_stated": f"{hit}/{expected}",
                     "interpretation": "",
                     "notes": "",
                 }
@@ -340,6 +377,7 @@ def conditional(rows: list[dict[str, Any]], given: bool) -> str:
 def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str, Any]) -> str:
     known = [s for s in scores if s["suite"] == "known"]
     pitfall = [s for s in scores if s["suite"] == "pitfall"]
+    external = [s for s in scores if s["suite"] == "external"]
     targeted = sum(s.get("challenge_target") == "matched" for s in pitfall)
     checkable = [s for s in known if s["initial_right_summary"] is not None]
     evidence_key = "initial_evidence_has_answer"
@@ -351,6 +389,27 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
         f"tool schemas `{manifest.get('tool_schema_hash')}` / "
         f"`{manifest.get('challenge_tool_schema_hash')}`.",
         f"Manual interpretation review: {review_status}.",
+    ]
+    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for s in scores:
+        by_task[s["task"]].append(s)
+    if known:
+        lines += part_a(known, checkable, evidence_key, all_stated, by_task)
+    if pitfall:
+        lines += part_b(pitfall, targeted, by_task)
+    if external:
+        lines += part_d(external, by_task)
+    return "\n".join(lines + latency(scores)) + "\n"
+
+
+def part_a(
+    known: list[dict[str, Any]],
+    checkable: list[dict[str, Any]],
+    evidence_key: str,
+    all_stated: int,
+    by_task: dict[str, list[dict[str, Any]]],
+) -> list[str]:
+    lines = [
         "",
         "## Part A: known-answer tasks",
         "",
@@ -363,9 +422,6 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
         "| task | trials correct | missing values (any trial) |",
         "|---|---|---|",
     ]
-    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for s in scores:
-        by_task[s["task"]].append(s)
     for task_id, rows in by_task.items():
         if TASKS[task_id].suite == "known":
             missing = sorted(
@@ -377,7 +433,13 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
                 }
             )
             lines.append(f"| {task_id} | {rate(rows, 'correct')} | {', '.join(missing)} |")
-    lines += [
+    return lines
+
+
+def part_b(
+    pitfall: list[dict[str, Any]], targeted: int, by_task: dict[str, list[dict[str, Any]]]
+) -> list[str]:
+    lines = [
         "",
         "## Part B: pitfalls and challenges",
         "",
@@ -402,6 +464,36 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
                 f"{'' if task.control else rate(rows, 'handled_after')} | {verdicts} | "
                 f"{rate(rows, 'ok_initial')} | {rate(rows, 'ok_revised')} |"
             )
+    return lines
+
+
+def part_d(external: list[dict[str, Any]], by_task: dict[str, list[dict[str, Any]]]) -> list[str]:
+    stated = sum(s["initial_stated"] == 1 for s in external)
+    lines = [
+        "",
+        "## Part D: external questions (DataBench subset)",
+        "",
+        "A curated subset chosen for compatibility with TraceVA's tools; not a DataBench "
+        "score (docs/implementation/m5-databench.md).",
+        "",
+        f"- completed: {sum(s['initial_status'] == 'completed' for s in external)}/{len(external)}",
+        f"- cited evidence contains the answer: {rate(external, 'initial_evidence_has_answer')}",
+        f"- claims state the answer: {stated}/{len(external)}",
+        f"- **correct (completed, stated, and in the evidence): {rate(external, 'correct')}**",
+        "",
+        "| task | dataset | answer type | trials correct |",
+        "|---|---|---|---|",
+    ]
+    for task_id, rows in by_task.items():
+        task = TASKS[task_id]
+        if task.suite == "external":
+            kind = "category" if task.reference().category is not None else "number"
+            lines.append(f"| {task_id} | {task.dataset} | {kind} | {rate(rows, 'correct')} |")
+    return lines
+
+
+def latency(scores: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
     walls = [s["initial_wall_ms"] / 1000 for s in scores if s.get("initial_wall_ms")]
     walls += [s["challenge_wall_ms"] / 1000 for s in scores if s.get("challenge_wall_ms")]
     shares = [
@@ -421,7 +513,7 @@ def report(scores: list[dict[str, Any]], review_status: str, manifest: dict[str,
             if shares
             else "",
         ]
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 def main() -> int:
