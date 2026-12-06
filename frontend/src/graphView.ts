@@ -69,3 +69,80 @@ export function compactGraph(graph: GraphOut): GraphOut {
 
   return { ...graph, nodes: graph.nodes.filter((n) => !isHidden(n.id)), edges: [...out.values()] };
 }
+
+/** One tool call in the step list. */
+export interface Step {
+  node: GraphNode;
+  index: number; // 1-based, in event order
+  failed: boolean;
+  errorCode: string | null;
+  /** Failed, and a later call of the same tool succeeded (the inspector's rule). */
+  repaired: boolean;
+  /** Claims citing this step's evidence. */
+  claims: GraphNode[];
+}
+
+/** A claim in the answer, with the steps (or earlier-run evidence) it cites. */
+export interface AnswerClaim {
+  node: GraphNode;
+  steps: number[];
+  citesEarlierRun: boolean;
+}
+
+export interface StepList {
+  question: GraphNode | null;
+  steps: Step[];
+  answer: AnswerClaim[];
+  verdict: GraphNode | null;
+}
+
+/**
+ * The run as an ordered list (trace-viewer style): its question, tool calls by event
+ * order, and the claims of its answer. Built from the graph, so it follows the snapshot.
+ */
+export function stepList(graph: GraphOut): StepList {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const ops = graph.nodes
+    .filter((n) => n.type === "operation")
+    .sort((a, b) => (a.created_seq ?? Infinity) - (b.created_seq ?? Infinity));
+  const evidenceOf = new Map<string, string>(); // evidence -> operation
+  for (const e of graph.edges)
+    if (e.type === "PRODUCES" && byId.get(e.target)?.type === "evidence") evidenceOf.set(e.target, e.source);
+  const index = new Map(ops.map((op, i) => [op.id, i + 1]));
+
+  const citing = new Map<string, GraphNode[]>(); // operation -> claims
+  const answer = new Map<string, AnswerClaim>();
+  const claims = graph.nodes
+    .filter((n) => n.type === "claim" && !n.data.role) // this run's claims, not revised ones
+    .sort((a, b) => (a.created_seq ?? Infinity) - (b.created_seq ?? Infinity));
+  for (const claim of claims) answer.set(claim.id, { node: claim, steps: [], citesEarlierRun: false });
+  for (const e of graph.edges) {
+    const entry = answer.get(e.target);
+    if (e.type !== "SUPPORTS" || !entry) continue;
+    const op = evidenceOf.get(e.source);
+    if (op && index.has(op)) {
+      entry.steps.push(index.get(op)!);
+      citing.set(op, [...(citing.get(op) ?? []), entry.node]);
+    } else if (byId.get(e.source)?.data.role === "ancestor") entry.citesEarlierRun = true;
+  }
+
+  const steps = ops.map((node, i) => {
+    const failed = node.data.status === "failed";
+    const error = node.data.error as { code?: string } | null | undefined;
+    return {
+      node,
+      index: i + 1,
+      failed,
+      errorCode: error?.code ?? null,
+      repaired: failed && ops.slice(i + 1).some((o) => o.data.tool === node.data.tool && o.data.status === "succeeded"),
+      claims: citing.get(node.id) ?? [],
+    };
+  });
+  for (const entry of answer.values()) entry.steps.sort((a, b) => a - b);
+  return {
+    question: graph.nodes.find((n) => n.type === "user_message") ?? null,
+    steps,
+    answer: [...answer.values()],
+    verdict: graph.nodes.find((n) => n.type === "verdict") ?? null,
+  };
+}

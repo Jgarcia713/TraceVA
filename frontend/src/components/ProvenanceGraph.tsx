@@ -18,6 +18,7 @@ import { api, type ChartSpec, type GraphEdge, type GraphNode, type GraphOut } fr
 import { describeFilters, shortId } from "../format";
 import { compactGraph } from "../graphView";
 import { ChartView } from "./ChartView";
+import { StepList } from "./StepList";
 
 // Node colours carry meaning and are explained in the legend (feedback: colours without a
 // legend meant nothing). Descriptions (label/subtitle) come from the backend.
@@ -167,6 +168,7 @@ export function ProvenanceGraph({
   // Compact (on by default) hides views and this run's evidence; see graphView.ts.
   const [show, setShow] = useState({ assumption: true, message: false, compact: true });
   const [flow, setFlow] = useState<ReactFlowInstance<Node<ProvData>, Edge> | null>(null);
+  const [tab, setTab] = useState<"graph" | "steps">("graph");
   const ids = { caveats: useId(), messages: useId(), compact: useId(), compactHint: useId() };
 
   // A newly selected claim (from chat or inspector) becomes the focus.
@@ -291,6 +293,14 @@ export function ProvenanceGraph({
     <section className={`panel graph${wide ? " wide" : ""}`}>
       <header className="panel-header graph-header">
         <h2>Provenance graph</h2>
+        <div className="view-switch" role="group" aria-label="Show as">
+          <button type="button" aria-pressed={tab === "graph"} onClick={() => setTab("graph")}>
+            Graph
+          </button>
+          <button type="button" aria-pressed={tab === "steps"} onClick={() => setTab("steps")}>
+            Steps
+          </button>
+        </div>
         <button type="button" className="link" aria-pressed={focused} onClick={onToggleFocus}>
           {focused ? "Exit graph focus" : "Graph focus"}
         </button>
@@ -306,6 +316,7 @@ export function ProvenanceGraph({
           </p>
         )}
       </header>
+      {tab === "graph" && (
       <div className="graph-toolbar">
         <span className="hint">Click any node to inspect it and highlight what it came from.</span>
         <span className="graph-toggles">
@@ -336,7 +347,15 @@ export function ProvenanceGraph({
           <label htmlFor={ids.messages}>Show messages</label>
         </span>
       </div>
+      )}
       <div className="graph-body">
+      {tab === "steps" ? (
+        graph ? (
+          <StepList graph={graph} focusId={activeFocus} onSelect={selectNode} />
+        ) : (
+          <p className="empty step-list">The steps appear when a run starts.</p>
+        )
+      ) : (
       <div
         className="graph-canvas"
         // React Flow selects a node on Enter/Space but never calls onNodeClick: route the
@@ -381,6 +400,7 @@ export function ProvenanceGraph({
           <p className="empty">The graph appears when a run starts.</p>
         )}
       </div>
+      )}
       {focusNode && (focusNode.type !== "claim" || wide) && (
         <NodeDetails
           node={focusNode}
@@ -390,6 +410,7 @@ export function ProvenanceGraph({
         />
       )}
       </div>
+      {tab === "graph" && (
       <div className="legend" aria-label="Legend">
         {kindsPresent.map((k) => (
           <span key={k.type}>
@@ -400,6 +421,7 @@ export function ProvenanceGraph({
         <span><i className="edge-dashed" /> proposed by the agent (citation, verdict, revision)</span>
         <span><i className="edge-dotted" /> caveat (stated or method)</span>
       </div>
+      )}
       {sequenceRange && (
         <div className="time-slider">
           <label htmlFor="seq">
