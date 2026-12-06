@@ -122,3 +122,9 @@ Demo mode previously refused every challenge (`DEMO_CHALLENGES_UNAVAILABLE`), so
   - **Fixed:** the graph's measured-size cache now starts empty for each React Flow instance (run, filters, expanded), so a node ID shared with another run's graph is measured afresh.
   - **Fixed:** `export_demo.py` records each run once, and a missing or unfinished run exits with a message instead of a traceback.
   - **Not changed (pre-existing):** within a run, tool results are aligned with the recording by order without a length check (`zip(strict=False)`). If a live run diverges, a recorded ID can stay unmapped and fail later as a citation error rather than up front. Divergence needs different data or code than at recording time, and the normal validation still catches it, so this was left as is.
+
+## Dataset menu (branch `frontend-layout-experiment`, 2026-12-05)
+- **Filtering:** `GET /demo` questions and challenges now carry the `dataset` they were recorded on. A top-bar Dataset menu shows only that dataset's recorded questions.
+- **Scoping:** new questions are scoped to the chosen dataset, and switching starts a new conversation.
+- **Replay:** a recording made on another dataset is refused with `DEMO_UNKNOWN_QUESTION`.
+- **Details:** see `frontend-layout.md`.
