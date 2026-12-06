@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.agent.orchestrator import (
     ConversationBusyError,
+    DatasetScopeChangedError,
     RunStatus,
     UnknownConversationError,
     UnknownDatasetSourceError,
@@ -104,6 +105,8 @@ def post_message(
         raise ApiError(404, "UNKNOWN_CONVERSATION", str(exc)) from exc
     except UnknownDatasetSourceError as exc:
         raise ApiError(404, "UNKNOWN_SOURCE", str(exc)) from exc
+    except DatasetScopeChangedError as exc:
+        raise ApiError(409, "DATASET_SCOPE_CHANGED", str(exc)) from exc
     except UnknownDemoQuestionError as exc:
         raise ApiError(422, "DEMO_UNKNOWN_QUESTION", str(exc)) from exc
     except ConversationBusyError as exc:

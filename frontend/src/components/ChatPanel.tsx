@@ -13,6 +13,8 @@ interface Props {
   demo: DemoInfo | null;
   /** Name of the dataset new questions are scoped to (null: all registered datasets). */
   dataset: string | null;
+  /** False until the dataset list has loaded: asking is disabled until then. */
+  ready: boolean;
   error: string | null;
   onAsk: (question: string) => void;
   onSelectClaim: (runId: string, claimId: string) => void;
@@ -29,7 +31,8 @@ export function ChatPanel(props: Props) {
     // Keep the newest message (or live progress) in view.
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, activeRunId, progress]);
-  const busy = activeRunId !== null;
+  const running = activeRunId !== null;
+  const busy = running || !props.ready;
   const asked = new Set(messages.filter((m) => m.role === "user").map((m) => m.content));
 
   const send = (text: string) => {
@@ -43,7 +46,7 @@ export function ChatPanel(props: Props) {
       <header className="panel-header">
         <h2>Conversation</h2>
         <span className="panel-actions">
-          <button className="link" onClick={props.onNewConversation} disabled={busy}>
+          <button className="link" onClick={props.onNewConversation} disabled={running}>
             New conversation
           </button>
           <CollapseButton label="Conversation" controls={props.id} onCollapse={props.onCollapse} />
@@ -123,7 +126,7 @@ export function ChatPanel(props: Props) {
           id="question"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={busy ? "Analysis running…" : "e.g. Mean hours for people over 40?"}
+          placeholder={running ? "Analysis running…" : props.ready ? "e.g. Mean hours for people over 40?" : "Loading datasets…"}
           disabled={busy}
           autoComplete="off"
         />

@@ -43,6 +43,8 @@ export function App() {
   const [demo, setDemo] = useState<DemoInfo | null>(null);
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [datasetId, setDatasetId] = useState<string | null>(null);
+  // Asking waits for the dataset list, so a first question cannot go out unscoped.
+  const [datasetsLoaded, setDatasetsLoaded] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [runs, setRuns] = useState<Record<string, RunDetail>>({});
@@ -104,7 +106,8 @@ export function App() {
         setDatasets(list);
         setDatasetId(defaultDataset(list, info)?.id ?? null);
       })
-      .catch(() => setDatasets([]));
+      .catch(() => setDatasets([]))
+      .finally(() => setDatasetsLoaded(true));
     void startConversation();
   }, [startConversation]);
 
@@ -363,6 +366,7 @@ export function App() {
           selectedClaimId={selectedClaimId}
           demo={demo}
           dataset={datasets.find((d) => d.id === datasetId)?.name ?? null}
+          ready={datasetsLoaded}
           error={error}
           onAsk={ask}
           onSelectClaim={selectClaim}

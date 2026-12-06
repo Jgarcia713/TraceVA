@@ -216,10 +216,48 @@ def test_challenge_is_refused_when_the_parent_dataset_is_gone(
         assert run is not None
         run.config_json = {
             **run.config_json,
-            "datasets": [{"source_id": "src_gone", "sha256": "x"}],
+            "dataset_scope": ["src_gone"],
         }
     with pytest.raises(ChallengeNotAllowedError) as info:
         AgentOrchestrator(session_factory, FakeLLMClient([]), settings).start_challenge(
             original.run_id, original.claim_ids[0], "Outliers?"
         )
     assert info.value.code == "DATASET_UNAVAILABLE"
+
+
+def test_a_conversation_keeps_one_scope(
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+    two_datasets: dict[str, dict[str, str]],
+) -> None:
+    """Earlier turns name their scope's IDs, so a conversation cannot switch (review)."""
+    from app.agent.orchestrator import DatasetScopeChangedError
+
+    adult, copy = two_datasets["adult_sample"], two_datasets["adult_sample_copy"]
+    first = AgentOrchestrator(session_factory, FakeLLMClient(mean_age(adult["view_id"])), settings)
+    done = first.run(first.start("Mean age?", dataset_ids=[adult["source_id"]]))
+    again = AgentOrchestrator(session_factory, FakeLLMClient([]), settings)
+    for other in ([copy["source_id"]], None):
+        with pytest.raises(DatasetScopeChangedError):
+            again.start("And now?", done.conversation_id, dataset_ids=other)
+    assert again.start("And now?", done.conversation_id, dataset_ids=[adult["source_id"]])
+
+
+def test_unscoped_runs_record_no_scope_and_branch_unscoped(
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+    two_datasets: dict[str, dict[str, str]],
+) -> None:
+    """Unscoped run configs are unchanged, and their challenges see every dataset,
+    including one missing from the parent's list (review finding)."""
+    adult = two_datasets["adult_sample"]
+    parent = AgentOrchestrator(session_factory, FakeLLMClient(mean_age(adult["view_id"])), settings)
+    original = parent.run(parent.start("Mean age?"))
+    with session_factory.begin() as db:
+        run = db.get(AnalysisRun, original.run_id)
+        assert run is not None and "dataset_scope" not in run.config_json
+        run.config_json = {**run.config_json, "datasets": run.config_json["datasets"][:1]}
+    pending = AgentOrchestrator(session_factory, FakeLLMClient([]), settings).start_challenge(
+        original.run_id, original.claim_ids[0], "Outliers?"
+    )
+    assert len(config_datasets(session_factory, pending.run_id)) == 2

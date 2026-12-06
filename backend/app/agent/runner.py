@@ -51,7 +51,7 @@ class RunManager:
         self, question: str, conversation_id: str, dataset_ids: Sequence[str] | None = None
     ) -> PendingRun:
         """Start a run and schedule its execution. Raises UnknownConversationError,
-        UnknownDatasetSourceError, ConversationBusyError, or (demo mode)
+        UnknownDatasetSourceError, DatasetScopeChangedError, ConversationBusyError, or (demo mode)
         UnknownDemoQuestionError before anything executes."""
         orchestrator = self._orchestrator()
         pending = orchestrator.start(question, conversation_id, dataset_ids)
