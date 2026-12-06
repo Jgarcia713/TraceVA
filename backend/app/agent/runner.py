@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from sqlalchemy import select
@@ -47,12 +47,14 @@ class RunManager:
         self._futures: dict[str, Future[object]] = {}
         self._stopping = threading.Event()
 
-    def submit(self, question: str, conversation_id: str) -> PendingRun:
+    def submit(
+        self, question: str, conversation_id: str, dataset_ids: Sequence[str] | None = None
+    ) -> PendingRun:
         """Start a run and schedule its execution. Raises UnknownConversationError,
-        ConversationBusyError, or (demo mode) UnknownDemoQuestionError before anything
-        executes."""
+        UnknownDatasetSourceError, ConversationBusyError, or (demo mode)
+        UnknownDemoQuestionError before anything executes."""
         orchestrator = self._orchestrator()
-        pending = orchestrator.start(question, conversation_id)
+        pending = orchestrator.start(question, conversation_id, dataset_ids)
         self._schedule(orchestrator, pending)
         return pending
 

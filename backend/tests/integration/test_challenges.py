@@ -864,7 +864,7 @@ def test_challenges_rejected_in_demo_mode(
     session_factory: sessionmaker[Session], settings: Settings, original: RunResult
 ) -> None:
     class ReplayLike(FakeLLMClient):
-        def bind_question(self, question: str) -> None:  # the replay client's hook
+        def bind_question(self, question: str, datasets: object = None) -> None:  # replay hook
             pass
 
     (target,) = original.claim_ids

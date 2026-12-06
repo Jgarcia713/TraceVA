@@ -60,6 +60,8 @@ class PostMessageIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str = Field(min_length=1, max_length=4000)
+    # Limit the run to one registered dataset (a source ID); omitted means all of them.
+    dataset_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class MessageOut(BaseModel):

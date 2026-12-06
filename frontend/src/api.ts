@@ -198,11 +198,21 @@ export interface ChartSpec {
   notes: string[];
 }
 
+/** A registered dataset (GET /datasets); `id` is the source ID a question can be scoped to. */
+export interface DatasetSummary {
+  id: string;
+  name: string;
+  row_count: number;
+  root_view_id: string;
+}
+
 export interface DemoInfo {
   enabled: boolean;
   notice: string | null;
   questions: {
     question: string;
+    /** Registered dataset name the recording used (null if it saw several). */
+    dataset: string | null;
     original_model: string;
     prompt_version: string;
     recorded_wall_s: number | null;
@@ -216,6 +226,7 @@ export interface DemoInfo {
     claim_index: number;
     challenge: string;
     original_model: string;
+    dataset: string | null;
   }[];
 }
 
@@ -255,13 +266,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   demo: () => request<DemoInfo>("/demo"),
+  datasets: () => request<DatasetSummary[]>("/datasets"),
   createConversation: () => request<{ id: string }>("/conversations", { method: "POST" }),
   messages: (conversationId: string) =>
     request<{ items: MessageOut[] }>(`/conversations/${conversationId}/messages?limit=500`),
-  ask: (conversationId: string, content: string) =>
+  /** `datasetId` limits the run to one registered dataset (a source ID). */
+  ask: (conversationId: string, content: string, datasetId?: string) =>
     request<{ run_id: string; message_id: string }>(`/conversations/${conversationId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(datasetId ? { content, dataset_id: datasetId } : { content }),
     }),
   run: (runId: string) => request<RunDetail>(`/runs/${runId}`),
   challenge: (runId: string, targetClaimId: string, content: string) =>

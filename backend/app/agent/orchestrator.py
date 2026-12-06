@@ -19,7 +19,7 @@ import dataclasses
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -103,6 +103,10 @@ class ConversationBusyError(RuntimeError):
 
 class UnknownRunError(LookupError):
     pass
+
+
+class UnknownDatasetSourceError(LookupError):
+    """A dataset scope names a source that is not registered."""
 
 
 class UnknownClaimError(LookupError):
@@ -243,23 +247,36 @@ class AgentOrchestrator:
         """Start and execute a run synchronously (CLI, tests)."""
         return self.run(self.start(question, conversation_id))
 
-    def start(self, question: str, conversation_id: str | None = None) -> PendingRun:
+    def start(
+        self,
+        question: str,
+        conversation_id: str | None = None,
+        dataset_ids: Sequence[str] | None = None,
+    ) -> PendingRun:
         """Persist the question and a 'running' run; fast, raises on caller errors.
 
-        Raises UnknownConversationError, ConversationBusyError, or (replay clients only)
-        UnknownDemoQuestionError. The run must then be executed with `run()` on this
-        same orchestrator instance.
+        `dataset_ids` (source IDs) limits the datasets the model sees; None means every
+        registered dataset. Raises UnknownConversationError, UnknownDatasetSourceError,
+        ConversationBusyError, or (replay clients only) UnknownDemoQuestionError. The run
+        must then be executed with `run()` on this same orchestrator instance.
         """
         if conversation_id is not None:  # unknown conversation takes precedence (404)
             with self._sessions() as session:
                 if session.get(Conversation, conversation_id) is None:
                     raise UnknownConversationError(f"unknown conversation: {conversation_id}")
+        if dataset_ids is not None and not dataset_ids:
+            raise ValueError("dataset_ids must name at least one source (None means all)")
+        datasets = self._dataset_context(dataset_ids)
+        if dataset_ids is not None:
+            missing = sorted(set(dataset_ids) - {d["source_id"] for d in datasets})
+            if missing:
+                raise UnknownDatasetSourceError(f"unknown dataset source: {', '.join(missing)}")
         # Optional hook (replay clients): bind to the question before describe() is
-        # snapshotted into the run config. May raise to reject the question up front.
+        # snapshotted into the run config. May raise to reject the question up front,
+        # including a recording whose datasets are not in this run's scope.
         bind = getattr(self._llm, "bind_question", None)
         if callable(bind):
-            bind(question)
-        datasets = self._dataset_context()
+            bind(question, datasets=[d["name"] for d in datasets])
         return self._start_run(question, conversation_id, datasets)
 
     def start_challenge(self, run_id: str, target_claim_id: str, text: str) -> PendingRun:
@@ -286,6 +303,8 @@ class AgentOrchestrator:
                     f"run {run_id} is {parent.status}; only completed runs can be challenged",
                 )
             conversation_id = parent.conversation_id
+            # A branch keeps its parent's dataset scope (older runs without one: all).
+            scope = [d["source_id"] for d in (parent.config_json or {}).get("datasets", [])]
             lineage = self._lineage(session, run_id)
             prompt = self._challenge_prompt(session, parent, claim, text)
             # Replay (demo) clients replay recorded challenges only: bind before the run
@@ -298,7 +317,12 @@ class AgentOrchestrator:
                     "DEMO_CHALLENGES_UNAVAILABLE",
                     "challenges are not available in demo (replay) mode",
                 )
-        datasets = self._dataset_context()
+        datasets = self._dataset_context(scope or None)
+        if scope and len(datasets) != len(set(scope)):
+            raise ChallengeNotAllowedError(
+                "DATASET_UNAVAILABLE",
+                f"run {run_id} used a dataset that is no longer registered",
+            )
         return self._start_run(
             text,
             conversation_id,
@@ -930,9 +954,13 @@ class AgentOrchestrator:
 
     # ------------------------------------------------------------------ records
 
-    def _dataset_context(self) -> list[dict[str, Any]]:
+    def _dataset_context(self, source_ids: Sequence[str] | None = None) -> list[dict[str, Any]]:
+        """Registered datasets in registration order; only `source_ids` when given."""
         with self._sessions() as session:
-            sources = session.scalars(select(DatasetSource).order_by(DatasetSource.created_at))
+            query = select(DatasetSource).order_by(DatasetSource.created_at)
+            if source_ids is not None:
+                query = query.where(DatasetSource.id.in_(list(source_ids)))
+            sources = session.scalars(query)
             return [
                 {
                     "source_id": src.id,

@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from app.agent.replay import RecordedRun
+
 router = APIRouter(tags=["demo"])
 
 NOTICE = (
@@ -16,6 +18,7 @@ NOTICE = (
 
 class DemoQuestion(BaseModel):
     question: str
+    dataset: str | None = None  # the registered dataset name the recording used
     original_model: str
     prompt_version: str
     recorded_wall_s: float | None = None
@@ -33,6 +36,7 @@ class DemoChallenge(BaseModel):
     claim_index: int  # position among the run's claims (what the backend matches on)
     challenge: str
     original_model: str
+    dataset: str | None = None
 
 
 class DemoInfo(BaseModel):
@@ -40,6 +44,12 @@ class DemoInfo(BaseModel):
     notice: str | None
     questions: list[DemoQuestion]
     challenges: list[DemoChallenge] = []
+
+
+def _dataset(run: RecordedRun) -> str | None:
+    """Catalog entries each cover one dataset; None if a recording saw several."""
+    names = {d["name"] for d in run.datasets}
+    return names.pop() if len(names) == 1 else None
 
 
 @router.get("/demo", response_model=DemoInfo)
@@ -54,6 +64,7 @@ def demo_info(request: Request) -> DemoInfo:
         questions=[
             DemoQuestion(
                 question=r.question,
+                dataset=_dataset(r),
                 original_model=r.model,
                 prompt_version=r.prompt_version,
                 recorded_wall_s=r.recorded.get("wall_s"),
@@ -69,6 +80,7 @@ def demo_info(request: Request) -> DemoInfo:
                 claim_index=c.target_claim_index,
                 challenge=c.question,
                 original_model=c.model,
+                dataset=_dataset(c),
             )
             for c in challenges
             if c.parent_source_run_id in questions and c.target_claim_index is not None

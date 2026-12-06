@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -132,14 +132,21 @@ class ReplayLLMClient:
             )
         return info
 
-    def bind_question(self, question: str) -> None:
+    def bind_question(self, question: str, datasets: Collection[str] | None = None) -> None:
         """Select the recorded run before the run starts, so that the run's config
-        snapshot (`describe()`) names the replayed run. Raises UnknownDemoQuestionError."""
+        snapshot (`describe()`) names the replayed run. `datasets` are the names in the
+        run's context: a recording that used any other dataset cannot replay (its IDs
+        would not map). Raises UnknownDemoQuestionError."""
         recorded = self._catalog.get(question.strip())
         if recorded is None:
             raise UnknownDemoQuestionError(
                 "demo mode replays recorded questions only; "
                 f"{len(self._catalog)} recorded questions are available"
+            )
+        needed = sorted({d["name"] for d in recorded.datasets})
+        if datasets is not None and not set(needed) <= set(datasets):
+            raise UnknownDemoQuestionError(
+                f"this question was recorded on {', '.join(needed)}; select that dataset"
             )
         self._recorded = recorded
 
