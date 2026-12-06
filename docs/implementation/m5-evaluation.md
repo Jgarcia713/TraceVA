@@ -169,7 +169,7 @@ The report should state the 4 mismatched trials next to the targeting rate. (Thi
 
 ## Open items
 - **Results location:** `eval/results/<label>/`, committing `manifest.json`, `runs.jsonl`, `scores.csv`, `review.csv`, `labelling.csv`, `labels.md`, `report.md`, and `integrity.md`, but not the databases (`*.db` is already ignored).
-- **Intra-rater check:** `recheck` and `agreement` on 2026-12-05 or later (protocol step 5).
+- **Intra-rater check: done 2026-12-05.** Agreement was 35/36 (97%), κ = 0.82. The one disagreement is the only `wrong` label (B02 trial 3; the recheck said `partly`). See the labelling record in `m5-labelling-protocol.md`.
 - **The automatic proxies are coarse:**
   - "Handled" checks structure, such as grouping by the confounder, not whether the conclusion changed. The labels show how much this matters (see above).
   - Targeting falls back to the first claim when no claim states the comparison (13/35 in the full run). 4 of the 13 hit a claim the challenge did not fit (see above).

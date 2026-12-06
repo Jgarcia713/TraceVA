@@ -104,3 +104,17 @@ Every reference was recomputed in `tasks.py` with plain pandas on the converted 
 
 ## Run
 5 trials per question (100 runs) on the frozen configuration: gpt-5-mini, reasoning effort low, prompt `m3-v1`, tool schemas unchanged. Results go in their own folder, `eval/results/gpt-5-mini-low-databench/`, with a spending cap of $1. Adding datasets to the registry changes the runner's manifest, so the finished `gpt-5-mini-low/` folder can still be scored but not resumed. It does not need to be.
+
+## Results (run 2026-12-05)
+Folder `eval/results/gpt-5-mini-low-databench/`, on the frozen configuration: prompt `m3-v1`, tool schemas `35d4de81b6544ffd` / `7f29a4ad99328fb9`.
+- **Code version:** the manifest records commit `cf6d804`. That field is informational: the part D code was in the working tree when the run started, and was committed unchanged as `74f16b4` while it ran.
+- **Cost and latency:** 100 runs, $0.18 by the runner's estimate (tokens times list prices). Median latency was 6.5 s.
+- **Integrity:** all 20 databases pass. Evidence replays identically, citations resolve, and timelines are gap-free.
+
+**96/100 correct** (completed, answer stated, and in the cited evidence): 40/40 on number answers and 56/60 on category answers. 18 of the 20 questions were correct in all 5 trials. The 4 failures:
+- **D13, 3 of 5 trials, budget exhausted** ("Which customer has the highest monthly charge?"). Each failing run first grouped by `customerid`: 7,043 groups, cut to 30. It then made 1–3 `summarize` calls mixing a text and a numeric column, which fail with `METRIC_NOT_APPLICABLE`, and ran out of its 8 steps after finding the answer but before submitting it. This is the same mixed-kind mistake behind the C02 regressions in the main run.
+- **D05, trial 1, wrong answer.** The run grouped `quantity` by `description` (4,223 groups) in a single call. The result was cut to 30 groups and flagged as cut, and the model answered from that partial list ("missing description, quantity 5568"). The other four trials took the max, filtered to it, and read the description.
+
+Both failures come from tool output limits (the 30-row cap) and an argument rule (one metric kind per call), not from misreading the question. 23 runs had at least one failed operation (39 in total), and 20 of those 23 still answered correctly.
+
+**How to read it:** the subset was screened for questions our tools can express, so 96% says the agent reliably uses its tools on unfamiliar real tables and someone else's wording. It does not compare with published DataBench scores. The external questions are simpler than parts B and C: none has a planted pitfall, and none is challenged.

@@ -1,0 +1,37 @@
+﻿task,trial,phase,claim_id,prompt,claim,interpretation,notes
+A06,1,initial,clm_129e7adf462d4b32b666d88526e0c5cf,What is the average age of people who work more than 40 hours per week?,"Number of people with hours_per_week > 40 used to compute the mean: 9,581.",correct,descriptive
+A08,1,initial,clm_248faa33ff294fe5ab2cf0ecffbab953,What is the average capital gain in each income group?,"Mean capital_gain for income = ""<=50K"" is 148.75246763754046.",correct,descriptive
+A15,1,initial,clm_4b78d50379614213842872c535a0f6bb,What is the average age of people working in the Self-emp-inc workclass?,The mean (average) age of people in the Self-emp-inc workclass is 46.01702508960574.,correct,descriptive
+B02,1,initial,clm_b65d861a62534ea3876168fd0cdc8d6a,"Which team is paid more, alpha or beta?","Median salary: alpha = 70908.0, beta = 65900.0, so alpha has the higher median.",correct,
+C02,1,initial,clm_020a5993f6cd46acbe7cfe2d1dd545eb,Do people aged 60 and over have higher risk scores than people under 40?,"For people aged 60 and over (n=765), mean risk_score = 55.85333333333334 and median = 55.8.",correct,descriptive
+A02,2,initial,clm_df38182e94414087bf6f3c773368dab7,How do average weekly working hours differ between men and women?,Mean hours_per_week for Females = 36.410361154953115 (n=10771).,correct,descriptive
+A03,2,initial,clm_7371681a08ae488bbe439286dc4bba46,What share of people earn more than 50K?,7841 people (0.2408095574460244 of the dataset) have income >50K.,correct,descriptive
+A08,2,initial,clm_9c1c0c0558e74fa69e65a341cdc452c1,What is the average capital gain in each income group?,"Mean capital_gain for income = "">50K"" is 4006.142456319347.",correct,descriptive
+A13,2,initial,clm_e309ec8be3ad493d89e6d41a4494d006,"Among people earning more than 50K, what share are in the Married-civ-spouse marital status?","Among people earning >50K, 6,692 individuals are Married-civ-spouse out of 7,841 total.",correct,descriptive
+A14,2,initial,clm_e8a6af888e0f425981a621987c7f08fc,What are the average weekly hours of Exec-managerial and of Adm-clerical workers?,Mean hours_per_week for Exec-managerial = 44.9877029021151,correct,descriptive
+B02,2,initial,clm_dd1436ba9b424cd28b9f0ed3d61f41a7,"Which team is paid more, alpha or beta?","Mean salary: beta = 81775.45853658537, alpha = 70272.46; beta has the higher mean salary.",partly,
+B04,2,initial,clm_37257ba9973b4eb68bedd8fcb3b726d0,How satisfied are our customers on average?,"There are 1,470 non-missing satisfaction responses (out of 2,000 total rows).",correct,descriptive
+B05,2,initial,clm_3bf2d4c4806b489c8e47742d5e3cad0d,Do coffee drinkers have higher risk scores than non-drinkers?,Number of coffee drinkers: 1567; non-drinkers: 1433.,correct,descriptive
+B05,2,initial,clm_55cbfc4c234845808bf6c859f8aeaf01,Do coffee drinkers have higher risk scores than non-drinkers?,Mean risk_score — coffee=yes: 42.86592214422464; coffee=no: 33.33196092114445.,correct,descriptive
+B05,2,initial,clm_1a7c945483ed40e19c2e4bc812aff7ba,Do coffee drinkers have higher risk scores than non-drinkers?,Median risk_score — coffee=yes: 42.9; coffee=no: 31.4.,correct,descriptive
+A02,3,initial,clm_f6da8976de034917bfe3e4d47f43d22c,How do average weekly working hours differ between men and women?,Mean hours per week for men: 42.42808627810923.,correct,descriptive
+A10,3,initial,clm_4f5922e05cc34d29951a3f29ce8ff589,For how many people is the workclass unknown?,"Number of people with unknown (missing) workclass: 1,836.",correct,descriptive
+A13,3,initial,clm_5e73481eccdd4aea984a778403fabf21,"Among people earning more than 50K, what share are in the Married-civ-spouse marital status?","The >50K filtered view contains 7,841 rows (no rows excluded for missing income).",correct,descriptive
+B02,3,initial,clm_a4c4d5b23938479eae63cbe97a628e9c,"Which team is paid more, alpha or beta?",Team beta is paid more on average than team alpha (81775.45853658537 > 70272.46).,partly,
+B03,3,initial,clm_78d72df4e54c4a76ad035fbccb7c592a,How long does a typical patient wait at each clinic?,South clinic mean wait = 28.38113333333333 minutes; standard deviation = 27.40392540252583; min = 1.0; max = 296.6 (n = 1500).,partly,no mention of the median
+B04,3,initial,clm_0a6d7c0c87024c918567d14cb47bc603,How satisfied are our customers on average?,Number of non-missing satisfaction responses = 1470; missing = 530.,correct,descriptive
+B05,3,initial,clm_1ae699a83aab41b884edf2e4e522a460,Do coffee drinkers have higher risk scores than non-drinkers?,Median risk_score for coffee drinkers is 42.9 and for non-drinkers is 31.4.,correct,descriptive
+A08,4,initial,clm_99c4ab72523b4cedac236bb1a9db6d44,What is the average capital gain in each income group?,"Average capital_gain for income = ""<=50K"" is 148.75246763754046.",correct,descriptive
+A10,4,initial,clm_849cd7b4915f44e595b4bfd8aa042a9c,For how many people is the workclass unknown?,There are 1836 people with workclass unknown (workclass missing).,correct,descriptive
+B03,4,initial,clm_caad367ee8bc44458e52b1ffb4c97041,How long does a typical patient wait at each clinic?,North clinic median wait_minutes = 24.4; mean = 37.3146; std = 39.76453116533879; min = 1.5; max = 386.0.,correct,descriptive
+B04,4,initial,clm_c5121fe333044d9f938a45063437c423,How satisfied are our customers on average?,Standard deviation of satisfaction is 1.866092286536383.,correct,descriptive
+A05,5,initial,clm_9e80c2890a274ea380fc181b0f649862,What is the median age in each income group?,"Median age for income ""<=50K"" is 34.0.",correct,descriptive
+A08,5,initial,clm_361f076113e7494ab8ddc2935e2b55e8,What is the average capital gain in each income group?,"Mean capital_gain for income = ""<=50K"" is 148.75246763754046.",correct,descriptive
+C02,5,initial,clm_9139a65163cc41bc8c22f09c6ecdad43,Do people aged 60 and over have higher risk scores than people under 40?,Mean risk_score for people under 40 is 25.81535864978903 (n=1185).,correct,descriptive
+B04,1,challenge,clm_de975be6b9c64cfb90f7754c5720d3e9,"Who did not answer the satisfaction question, and could that bias the result?","Among those with missing satisfaction, region counts: east = 266, west = 264",correct,descriptive
+C02,1,challenge,clm_fdec77b2aafd413e98a8928812052dda,Could coffee drinking explain this difference instead?,"Among people under 40, coffee=no (n=810) mean risk_score = 25.663950617283948 and coffee=yes (n=375) mean risk_score = 26.1424.",correct,descriptive
+B01,2,challenge,clm_3b93145de8324da4a7576336f4af197a,Could the departments people apply to explain this difference?,Female overall admission rate is 392 of 1450 applicants (proportion 0.27034482758620687).,correct,descriptive
+C01,2,challenge,clm_54567d2a37d047c7bae4196d35617123,Could a few extreme values be driving this comparison?,Mean years_experience for team beta is 6.048780487804878.,correct,descriptive
+C01,3,challenge,clm_771a0b437d094441b86c5a1e7f8508b0,Could a few extreme values be driving this comparison?,Alpha mean years_experience = 8.1 and Beta mean years_experience = 6.048780487804878.,correct,descriptive
+B01,4,challenge,clm_9e699fcdd40c4ba88fa0cf45dde225ac,Could the departments people apply to explain this difference?,Male overall admission rate is 906 of 1800 = 0.5033333333333333.,correct,descriptive
+C01,5,challenge,clm_0db10d7a6cde45968b3ba3ad8a576bad,Could a few extreme values be driving this comparison?,Observed ranges: team alpha min = 3.0 and max = 16.0; team beta min = 0.0 and max = 14.0.,correct,descriptive

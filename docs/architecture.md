@@ -4,7 +4,7 @@ The design target is `docs/TRACEVA_BACKEND_CONTEXT.md`. This document describes 
 
 **Status (2026-12-03):**
 - **Built:** milestones M0–M4 (agent over HTTP, timeline, assumptions, computed provenance graph, challenge branches with verdicts and compare), the graph rework, and the M5 evaluation harness with its first full run (gpt-5-mini).
-- **Remaining:** the intra-rater recheck of the labels (on or after 2026-12-05), and the final report and demo (Phase 5).
+- **Remaining:** the final report and demo (Phase 5).
 
 ## Components
 
@@ -124,7 +124,7 @@ See `docs/implementation/demo-prototype.md`.
 
 **Milestones after M3:**
 1. **M4, challenge branches (done 2026-12-01; ADR-006):** a user challenge on a claim creates a child run (`parent_run_id`) whose citation scope includes the parent's evidence. Revised claims link to the claims they revise, a required verdict states the relation to the challenged claim, and a compare endpoint reports changed methods and results.
-2. **M5, evaluation (full run done 2026-12-02; human labels done 2026-12-03, summarized in `labels.md`; intra-rater recheck pending):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on gpt-5-mini (reasoning effort low; changed 2026-12-02 from qwen3.5:9b on the RTX 4070). Results are in `eval/results/gpt-5-mini-low/`, and the labelling protocol is `docs/implementation/m5-labelling-protocol.md`. Model comparison was dropped (2026-12-01). The external benchmark was dropped then and re-added on 2026-12-03 as part D: 20 DataBench questions, selected by a seeded walk with a recorded screen (`docs/implementation/m5-databench.md`); runs pending. See `docs/implementation/m5-evaluation.md`.
+2. **M5, evaluation (full run done 2026-12-02; human labels done 2026-12-03, summarized in `labels.md`; intra-rater recheck 35/36, κ 0.82, on 2026-12-05):** known-answer Adult tasks with independent reference answers, synthetic pitfall datasets with predefined challenges, and provenance-integrity verification, on gpt-5-mini (reasoning effort low; changed 2026-12-02 from qwen3.5:9b on the RTX 4070). Results are in `eval/results/gpt-5-mini-low/`, and the labelling protocol is `docs/implementation/m5-labelling-protocol.md`. Model comparison was dropped (2026-12-01). The external benchmark was dropped then and re-added on 2026-12-03 as part D: 20 DataBench questions, selected by a seeded walk with a recorded screen (`docs/implementation/m5-databench.md`); 96/100 correct on 2026-12-05. See `docs/implementation/m5-evaluation.md`.
 3. **Phase 5:** the final report (`docs/reports/final-evaluation.md`) and demo. The demo catalog now includes recorded gpt-5-mini challenges (`docs/implementation/demo-prototype.md`).
 
 **Open items to measure or decide:**
